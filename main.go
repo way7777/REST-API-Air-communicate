@@ -1,0 +1,19 @@
+package main
+
+import (
+	"aviamess/internal/flight"
+	"log"
+	"net/http"
+)
+
+func main() {
+	http.HandleFunc("GET /api/flights", flight.GetFlights)
+	http.HandleFunc("GET /api/flights/{id}", flight.GetFlightByID)
+
+	log.Println("Serv is runnig on port: 8080")
+
+	err := http.ListenAndServe(":8080", nil)
+	if err != nil {
+		log.Fatal(err)
+	}
+}
