@@ -9,9 +9,19 @@ import (
 func GetFlights(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 
-	err := json.NewEncoder(w).Encode(Flights)
+	status := r.URL.Query().Get("status")
+
+	result := make([]FlightResponse, 0)
+
+	for _, flight := range Flights {
+		if status == "" || flight.Status == status {
+			result = append(result, flight)
+		}
+	}
+
+	err := json.NewEncoder(w).Encode(result)
 	if err != nil {
-		http.Error(w, "Ошибка формирования json", http.StatusInternalServerError)
+		http.Error(w, "Ошибка формирования JSON", http.StatusInternalServerError)
 		return
 	}
 }
