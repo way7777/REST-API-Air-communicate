@@ -25,4 +25,12 @@ var Pilots = []Pilot{
 		MedicalValidUntil: "2026-10-01",
 		EnglishLevel:      3,
 	},
+	{
+		ID:                4,
+		FullName:          "Смирнов Андрей Викторович",
+		LicenseType:       "ATPL",
+		AircraftRatings:   []string{"Airbus A320"},
+		MedicalValidUntil: "2027-12-31",
+		EnglishLevel:      4,
+	},
 }

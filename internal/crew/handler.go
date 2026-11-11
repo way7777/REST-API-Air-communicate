@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-func CreateAssigment(w http.ResponseWriter, r *http.Request) {
+func CreateAssignment(w http.ResponseWriter, r *http.Request) {
 	flightID, err := strconv.Atoi(r.PathValue("id"))
 	if err != nil || flightID <= 0 {
 		http.Error(w, "Некорректный ID рейса", http.StatusBadRequest)
@@ -27,6 +27,15 @@ func CreateAssigment(w http.ResponseWriter, r *http.Request) {
 
 	if selectedFlight == nil {
 		http.Error(w, "Рейс не найден", http.StatusNotFound)
+		return
+	}
+
+	if selectedFlight.Status != "planned" {
+		http.Error(
+			w,
+			"Назначение пилота возможно только на запланированный рейс",
+			http.StatusConflict,
+		)
 		return
 	}
 
@@ -117,4 +126,135 @@ func CreateAssigment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Проверяем соответствие свидетельства роли в экипаже
+	switch request.Role {
+	case "captain":
+		if selectedPilot.LicenseType != "ATPL" {
+			http.Error(
+				w,
+				"Для назначения КВС требуется свидетельство ATPL",
+				http.StatusUnprocessableEntity,
+			)
+			return
+		}
+
+	case "first_officer":
+		if selectedPilot.LicenseType != "CPL" &&
+			selectedPilot.LicenseType != "ATPL" {
+			http.Error(
+				w,
+				"Для назначения второго пилота требуется CPL или ATPL",
+				http.StatusUnprocessableEntity,
+			)
+			return
+		}
+	}
+
+	for _, assignment := range Assignments {
+		if assignment.FlightID != flightID || assignment.Status != "active" {
+			continue
+		}
+
+		if assignment.PilotID == request.PilotID {
+			http.Error(
+				w,
+				"Пилот уже назначен на данный рейс",
+				http.StatusConflict,
+			)
+			return
+		}
+
+		if assignment.Role == request.Role {
+			http.Error(
+				w,
+				"Указанная роль в экипаже уже занята",
+				http.StatusConflict,
+			)
+			return
+		}
+	}
+
+	arrivalTime, err := time.Parse(
+		time.RFC3339,
+		selectedFlight.ArrivalTime,
+	)
+	if err != nil || !arrivalTime.After(departureTime) {
+		http.Error(
+			w,
+			"Некорректное расписание авиарейса",
+			http.StatusUnprocessableEntity,
+		)
+		return
+	}
+
+	for _, assignment := range Assignments {
+		if assignment.PilotID != request.PilotID ||
+			assignment.Status != "active" {
+			continue
+		}
+
+		for _, otherFlight := range flight.Flights {
+			if otherFlight.ID != assignment.FlightID {
+				continue
+			}
+
+			if otherFlight.Status != "planned" {
+				break
+			}
+
+			otherDeparture, err1 := time.Parse(
+				time.RFC3339,
+				otherFlight.DepartureTime,
+			)
+
+			otherArrival, err2 := time.Parse(
+				time.RFC3339,
+				otherFlight.ArrivalTime,
+			)
+
+			if err1 != nil || err2 != nil {
+				http.Error(
+					w,
+					"Некорректное расписание другого рейса",
+					http.StatusUnprocessableEntity,
+				)
+				return
+			}
+
+			if departureTime.Before(otherArrival) &&
+				otherDeparture.Before(arrivalTime) {
+				http.Error(
+					w,
+					"Пилот уже назначен на пересекающийся рейс",
+					http.StatusConflict,
+				)
+				return
+			}
+
+			break
+		}
+	}
+
+	newID := 1
+
+	for _, assignment := range Assignments {
+		if assignment.ID >= newID {
+			newID = assignment.ID + 1
+		}
+	}
+
+	newAssignment := CrewAssignment{
+		ID:       newID,
+		FlightID: flightID,
+		PilotID:  request.PilotID,
+		Role:     request.Role,
+		Status:   "active",
+	}
+
+	Assignments = append(Assignments, newAssignment)
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+
+	json.NewEncoder(w).Encode(newAssignment)
 }
