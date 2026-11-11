@@ -126,7 +126,6 @@ func CreateAssignment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Проверяем соответствие свидетельства роли в экипаже
 	switch request.Role {
 	case "captain":
 		if selectedPilot.LicenseType != "ATPL" {
@@ -257,4 +256,60 @@ func CreateAssignment(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusCreated)
 
 	json.NewEncoder(w).Encode(newAssignment)
+}
+
+func GetPilotFlights(w http.ResponseWriter, r *http.Request) {
+	pilotID, err := strconv.Atoi(r.PathValue("id"))
+
+	if err != nil || pilotID <= 0 {
+		http.Error(w, "Некорректный ID пилота", http.StatusBadRequest)
+		return
+	}
+
+	pilotExists := false
+
+	for _, p := range pilot.Pilots {
+		if p.ID == pilotID {
+			pilotExists = true
+			break
+		}
+	}
+
+	if !pilotExists {
+		http.Error(w, "Пилот не найден", http.StatusNotFound)
+		return
+	}
+
+	result := []PilotFlightResponse{}
+
+	for _, assignment := range Assignments {
+
+		if assignment.PilotID != pilotID || assignment.Status != "active" {
+			continue
+		}
+
+		for _, f := range flight.Flights {
+			if f.ID != assignment.FlightID {
+				continue
+			}
+
+			pilotFlight := PilotFlightResponse{
+				FlightID:         f.ID,
+				FlightNumber:     f.FlightNumber,
+				DepartureAirport: f.DepartureAirport,
+				ArrivalAirport:   f.ArrivalAirport,
+				DepartureTime:    f.DepartureTime,
+				ArrivalTime:      f.ArrivalTime,
+				AircraftType:     f.AircraftType,
+				FlightStatus:     f.Status,
+				CrewRole:         assignment.Role,
+			}
+
+			result = append(result, pilotFlight)
+			break
+		}
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(result)
 }

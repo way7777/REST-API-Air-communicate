@@ -13,6 +13,7 @@ func main() {
 	http.HandleFunc("POST /api/flights", flight.CreateFlight)
 
 	http.HandleFunc("POST /api/flights/{id}/crew", crew.CreateAssignment)
+	http.HandleFunc("GET /api/pilots/{id}/flights", crew.GetPilotFlights)
 
 	log.Println("Serv is runnig on port: 8080")
 
