@@ -12,10 +12,10 @@ type FlightResponse struct {
 }
 
 type CreateFlightRequest struct {
-	FlightNumber     string `json: "flightNumber"`
-	DepartureAirport string `json: "departureAirport"`
-	ArrivalAirport   string `json: "arrivalAirport"`
-	DepartureTime    string `json: "departureTime"`
-	ArrivalTime      string `json: "arrivalTime"`
-	AircraftType     string `json: "aircraftType"`
+	FlightNumber     string `json:"flightNumber"`
+	DepartureAirport string `json:"departureAirport"`
+	ArrivalAirport   string `json:"arrivalAirport"`
+	DepartureTime    string `json:"departureTime"`
+	ArrivalTime      string `json:"arrivalTime"`
+	AircraftType     string `json:"aircraftType"`
 }
