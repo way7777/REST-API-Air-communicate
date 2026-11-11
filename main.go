@@ -9,6 +9,7 @@ import (
 func main() {
 	http.HandleFunc("GET /api/flights", flight.GetFlights)
 	http.HandleFunc("GET /api/flights/{id}", flight.GetFlightByID)
+	http.HandleFunc("POST /api/flights", flight.CreateFlight)
 
 	log.Println("Serv is runnig on port: 8080")
 
