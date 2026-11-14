@@ -2,15 +2,20 @@ package main
 
 import (
 	"aviamess/internal/crew"
-	"aviamess/internal/flight"
+	"aviamess/internal/httpapi"
+	"aviamess/internal/service"
 	"log"
 	"net/http"
 )
 
 func main() {
-	http.HandleFunc("GET /api/flights", flight.GetFlights)
-	http.HandleFunc("GET /api/flights/{id}", flight.GetFlightByID)
-	http.HandleFunc("POST /api/flights", flight.CreateFlight)
+	flightService := service.NewFlightService()
+
+	flightHandler := httpapi.NewFlightHandler(flightService)
+
+	http.HandleFunc("GET /api/flights", flightHandler.GetFlights)
+	http.HandleFunc("GET /api/flights/{id}", flightHandler.GetFlightByID)
+	http.HandleFunc("POST /api/flights", flightHandler.CreateFlight)
 
 	http.HandleFunc("POST /api/flights/{id}/crew", crew.CreateAssignment)
 	http.HandleFunc("GET /api/pilots/{id}/flights", crew.GetPilotFlights)

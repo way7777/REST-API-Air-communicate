@@ -1,0 +1,80 @@
+package httpapi
+
+import (
+	"aviamess/internal/flight"
+	"aviamess/internal/service"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strconv"
+)
+
+type FlightHandler struct {
+	service service.FlightService
+}
+
+func NewFlightHandler(s service.FlightService) *FlightHandler {
+	return &FlightHandler{
+		service: s,
+	}
+}
+
+func (h *FlightHandler) GetFlights(w http.ResponseWriter, r *http.Request) {
+	status := r.URL.Query().Get("status")
+
+	flights := h.service.GetAll(status)
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+
+	if err := json.NewEncoder(w).Encode(flights); err != nil {
+		return
+	}
+}
+
+func (h *FlightHandler) GetFlightByID(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.Atoi(r.PathValue("id"))
+
+	if err != nil || id <= 0 {
+		http.Error(w, "Некорректный ID рейса", http.StatusBadRequest)
+		return
+	}
+
+	selectedFlight, found := h.service.GetByID(id)
+
+	if !found {
+		http.Error(w, "Рейс не найден", http.StatusNotFound)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+
+	json.NewEncoder(w).Encode(selectedFlight)
+}
+
+func (h *FlightHandler) CreateFlight(w http.ResponseWriter, r *http.Request) {
+	var request flight.CreateFlightRequest
+
+	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+		http.Error(w, "Некорректный JSON", http.StatusBadRequest)
+		return
+	}
+
+	createdFlight, err := h.service.Create(request)
+
+	if err != nil {
+		if errors.Is(err, service.ErrFlightAlreadyExists) {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
+
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+
+	json.NewEncoder(w).Encode(createdFlight)
+}
