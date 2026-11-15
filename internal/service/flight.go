@@ -8,4 +8,5 @@ type FlightService interface {
 	GetAll(status string) []model.Flight
 	GetByID(id int) (model.Flight, bool)
 	Create(newFlight model.Flight) (model.Flight, error)
+	Delete(id int, hasActiveAssignments func(int) bool) error
 }

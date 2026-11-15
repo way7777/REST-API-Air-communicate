@@ -17,6 +17,7 @@ func ToFlightResponse(f model.Flight) flight.FlightResponse {
 		ArrivalTime:      f.ArrivalTime.Format(time.RFC3339),
 		AircraftType:     f.AircraftType,
 		Status:           f.Status,
+		IsInternational:  f.IsInternational,
 	}
 }
 
@@ -38,5 +39,6 @@ func ToFlightModel(request flight.CreateFlightRequest) (model.Flight, error) {
 		DepartureTime:    departureTime,
 		ArrivalTime:      arrivalTime,
 		AircraftType:     request.AircraftType,
+		IsInternational:  request.IsInternational,
 	}, nil
 }

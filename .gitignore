@@ -21,3 +21,13 @@ coverage/
 
 # Системные файлы
 .DS_Store
+
+SMTP_ENABLED=false
+
+SMTP_HOST=smtp.example.com
+SMTP_PORT=587
+SMTP_USERNAME=your-email@example.com
+SMTP_PASSWORD=your-app-password
+
+SMTP_FROM=your-email@example.com
+SMTP_TO=recipient@example.com

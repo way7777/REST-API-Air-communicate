@@ -11,4 +11,5 @@ type Flight struct {
 	ArrivalTime      time.Time
 	AircraftType     string
 	Status           string
+	IsInternational  bool
 }

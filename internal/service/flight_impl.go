@@ -112,3 +112,28 @@ func (s *FlightServiceImpl) Create(newFlight model.Flight) (model.Flight, error)
 
 	return newFlight, nil
 }
+
+func (s *FlightServiceImpl) Delete(
+	id int,
+	hasActiveAssignments func(int) bool,
+) error {
+
+	for i, f := range s.flights {
+		if f.ID != id {
+			continue
+		}
+
+		if hasActiveAssignments(id) {
+			return ErrFlightHasActiveAssignments
+		}
+
+		s.flights = append(
+			s.flights[:i],
+			s.flights[i+1:]...,
+		)
+
+		return nil
+	}
+
+	return ErrFlightNotFound
+}

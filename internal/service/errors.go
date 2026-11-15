@@ -12,6 +12,8 @@ var (
 
 	ErrPilotNotQualified = errors.New("пилот не соответствует требованиям")
 
-	ErrInvalidFlightSchedule    = errors.New("некорректное расписание рейса")
-	ErrAssignmentFlightNotFound = errors.New("рейс существующего назначения не найден")
+	ErrInvalidFlightSchedule      = errors.New("некорректное расписание рейса")
+	ErrAssignmentFlightNotFound   = errors.New("рейс существующего назначения не найден")
+	ErrFlightHasActiveAssignments = errors.New("невозможно удалить рейс с активными назначениями экипажа")
+	ErrAssignmentNotFound         = errors.New("назначение экипажа не найдено")
 )

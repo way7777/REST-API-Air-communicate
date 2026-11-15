@@ -11,12 +11,14 @@ import (
 )
 
 type FlightHandler struct {
-	service service.FlightService
+	service     service.FlightService
+	crewService service.CrewService
 }
 
-func NewFlightHandler(s service.FlightService) *FlightHandler {
+func NewFlightHandler(flightService service.FlightService, crewService service.CrewService) *FlightHandler {
 	return &FlightHandler{
-		service: s,
+		service:     flightService,
+		crewService: crewService,
 	}
 }
 
@@ -90,4 +92,31 @@ func (h *FlightHandler) CreateFlight(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusCreated)
 
 	json.NewEncoder(w).Encode(response)
+}
+
+func (h *FlightHandler) DeleteFlight(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.Atoi(r.PathValue("id"))
+
+	if err != nil || id <= 0 {
+		http.Error(w, "Некорректный ID рейса", http.StatusBadRequest)
+		return
+	}
+
+	err = h.service.Delete(id, h.crewService.HasActiveAssignments)
+
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrFlightNotFound):
+			http.Error(w, err.Error(), http.StatusNotFound)
+
+		case errors.Is(err, service.ErrFlightHasActiveAssignments):
+			http.Error(w, err.Error(), http.StatusConflict)
+
+		default:
+			http.Error(w, "Внутренняя ошибка сервера", http.StatusInternalServerError)
+		}
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
 }

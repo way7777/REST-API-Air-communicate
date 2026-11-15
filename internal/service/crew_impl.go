@@ -11,16 +11,19 @@ type CrewServiceImpl struct {
 
 	flightService FlightService
 	pilotService  PilotService
+	notifier      CrewNotifier
 }
 
 func NewCrewService(
 	flightService FlightService,
 	pilotService PilotService,
+	notifier CrewNotifier,
 ) *CrewServiceImpl {
 	return &CrewServiceImpl{
 		assignments:   []model.CrewAssignment{},
 		flightService: flightService,
 		pilotService:  pilotService,
+		notifier:      notifier,
 	}
 }
 
@@ -40,6 +43,14 @@ func (s *CrewServiceImpl) CreateAssignment(
 
 	if !found {
 		return model.CrewAssignment{}, ErrPilotNotFound
+	}
+
+	if selectedFlight.IsInternational && selectedPilot.EnglishLevel < 4 {
+		return model.CrewAssignment{},
+			fmt.Errorf(
+				"%w: для международного рейса требуется уровень английского ICAO не ниже 4",
+				ErrPilotNotQualified,
+			)
 	}
 
 	if role != "captain" && role != "first_officer" {
@@ -174,6 +185,13 @@ func (s *CrewServiceImpl) CreateAssignment(
 
 	s.assignments = append(s.assignments, newAssignment)
 
+	if err := s.notifier.AssignmentCreated(newAssignment); err != nil {
+		return newAssignment, fmt.Errorf(
+			"назначение создано, но уведомление не отправлено: %w",
+			err,
+		)
+	}
+
 	return newAssignment, nil
 
 }
@@ -208,4 +226,106 @@ func (s *CrewServiceImpl) GetPilotFlights(pilotID int) ([]model.PilotFlight, err
 	}
 
 	return result, nil
+}
+
+func (s *CrewServiceImpl) HasActiveAssignments(flightID int) bool {
+	for _, assignment := range s.assignments {
+		if assignment.FlightID == flightID &&
+			assignment.Status == "active" {
+			return true
+		}
+	}
+
+	return false
+}
+
+func (s *CrewServiceImpl) DeleteAssignment(id int) error {
+	for i, assignment := range s.assignments {
+		if assignment.ID != id {
+			continue
+		}
+
+		s.assignments = append(
+			s.assignments[:i],
+			s.assignments[i+1:]...,
+		)
+
+		if err := s.notifier.AssignmentDeleted(assignment); err != nil {
+			return fmt.Errorf(
+				"назначение удалено, но уведомление не отправлено: %w",
+				err,
+			)
+		}
+
+		return nil
+	}
+
+	return ErrAssignmentNotFound
+}
+
+func (s *CrewServiceImpl) UpdateAssignmentRole(
+	id int,
+	role string,
+) (model.CrewAssignment, error) {
+
+	if role != "captain" && role != "first_officer" {
+		return model.CrewAssignment{}, ErrInvalidCrewRole
+	}
+
+	for i, assignment := range s.assignments {
+		if assignment.ID != id || assignment.Status != "active" {
+			continue
+		}
+
+		if assignment.Role == role {
+			return assignment, nil
+		}
+
+		flight, found := s.flightService.GetByID(assignment.FlightID)
+		if !found {
+			return model.CrewAssignment{}, ErrFlightNotFound
+		}
+
+		if flight.Status != "planned" {
+			return model.CrewAssignment{}, ErrCrewConflict
+		}
+
+		pilot, found := s.pilotService.GetByID(assignment.PilotID)
+		if !found {
+			return model.CrewAssignment{}, ErrPilotNotFound
+		}
+
+		if role == "captain" && pilot.LicenseType != "ATPL" {
+			return model.CrewAssignment{}, ErrPilotNotQualified
+		}
+
+		if role == "first_officer" &&
+			pilot.LicenseType != "CPL" &&
+			pilot.LicenseType != "ATPL" {
+			return model.CrewAssignment{}, ErrPilotNotQualified
+		}
+
+		for _, other := range s.assignments {
+			if other.ID != id &&
+				other.FlightID == assignment.FlightID &&
+				other.Status == "active" &&
+				other.Role == role {
+				return model.CrewAssignment{}, ErrCrewConflict
+			}
+		}
+
+		s.assignments[i].Role = role
+		updated := s.assignments[i]
+
+		if err := s.notifier.AssignmentUpdated(updated); err != nil {
+			return updated, fmt.Errorf(
+				"назначение изменено, но уведомление не отправлено: %w",
+				err,
+			)
+		}
+
+		return updated, nil
+	}
+
+	return model.CrewAssignment{}, ErrAssignmentNotFound
 }

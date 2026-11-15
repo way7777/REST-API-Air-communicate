@@ -110,3 +110,74 @@ func (h *CrewHandler) GetPilotFlights(w http.ResponseWriter, r *http.Request) {
 
 	json.NewEncoder(w).Encode(result)
 }
+
+func (h *CrewHandler) DeleteAssignment(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.Atoi(r.PathValue("id"))
+
+	if err != nil || id <= 0 {
+		http.Error(w, "Некорректный ID назначения", http.StatusBadRequest)
+		return
+	}
+
+	err = h.service.DeleteAssignment(id)
+
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrAssignmentNotFound):
+			http.Error(w, err.Error(), http.StatusNotFound)
+
+		default:
+			http.Error(w, "Внутренняя ошибка сервера", http.StatusInternalServerError)
+		}
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *CrewHandler) UpdateAssignmentRole(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.Atoi(r.PathValue("id"))
+
+	if err != nil || id <= 0 {
+		http.Error(w, "Некорректный ID назначения", http.StatusBadRequest)
+		return
+	}
+
+	var request struct {
+		Role string `json:"role"`
+	}
+
+	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+		http.Error(w, "Некорректный JSON", http.StatusBadRequest)
+		return
+	}
+
+	updated, err := h.service.UpdateAssignmentRole(id, request.Role)
+
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrAssignmentNotFound),
+			errors.Is(err, service.ErrFlightNotFound),
+			errors.Is(err, service.ErrPilotNotFound):
+			http.Error(w, err.Error(), http.StatusNotFound)
+
+		case errors.Is(err, service.ErrInvalidCrewRole):
+			http.Error(w, err.Error(), http.StatusBadRequest)
+
+		case errors.Is(err, service.ErrCrewConflict):
+			http.Error(w, err.Error(), http.StatusConflict)
+
+		case errors.Is(err, service.ErrPilotNotQualified):
+			http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+
+		default:
+			http.Error(w, "Внутренняя ошибка сервера", http.StatusInternalServerError)
+		}
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+
+	json.NewEncoder(w).Encode(mapper.ToCrewAssignmentResponse(updated))
+}
