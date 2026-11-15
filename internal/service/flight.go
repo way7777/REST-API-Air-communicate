@@ -1,9 +1,11 @@
 package service
 
-import "aviamess/internal/flight"
+import (
+	"aviamess/internal/model"
+)
 
 type FlightService interface {
-	GetAll(status string) []flight.FlightResponse
-	GetByID(id int) (flight.FlightResponse, bool)
-	Create(request flight.CreateFlightRequest) (flight.FlightResponse, error)
+	GetAll(status string) []model.Flight
+	GetByID(id int) (model.Flight, bool)
+	Create(newFlight model.Flight) (model.Flight, error)
 }

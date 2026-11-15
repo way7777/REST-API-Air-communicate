@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"aviamess/internal/flight"
+	"aviamess/internal/mapper"
 	"aviamess/internal/service"
 	"encoding/json"
 	"errors"
@@ -24,12 +25,16 @@ func (h *FlightHandler) GetFlights(w http.ResponseWriter, r *http.Request) {
 
 	flights := h.service.GetAll(status)
 
+	result := make([]flight.FlightResponse, 0, len(flights))
+
+	for _, f := range flights {
+		result = append(result, mapper.ToFlightResponse(f))
+	}
+
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 
-	if err := json.NewEncoder(w).Encode(flights); err != nil {
-		return
-	}
+	json.NewEncoder(w).Encode(result)
 }
 
 func (h *FlightHandler) GetFlightByID(w http.ResponseWriter, r *http.Request) {
@@ -50,7 +55,7 @@ func (h *FlightHandler) GetFlightByID(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 
-	json.NewEncoder(w).Encode(selectedFlight)
+	json.NewEncoder(w).Encode(mapper.ToFlightResponse(selectedFlight))
 }
 
 func (h *FlightHandler) CreateFlight(w http.ResponseWriter, r *http.Request) {
@@ -61,7 +66,13 @@ func (h *FlightHandler) CreateFlight(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	createdFlight, err := h.service.Create(request)
+	newFlight, err := mapper.ToFlightModel(request)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	createdFlight, err := h.service.Create(newFlight)
 
 	if err != nil {
 		if errors.Is(err, service.ErrFlightAlreadyExists) {
@@ -73,8 +84,10 @@ func (h *FlightHandler) CreateFlight(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	response := mapper.ToFlightResponse(createdFlight)
+
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
 
-	json.NewEncoder(w).Encode(createdFlight)
+	json.NewEncoder(w).Encode(response)
 }

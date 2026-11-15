@@ -1,12 +1,11 @@
 package service
 
-import "aviamess/internal/crew"
+import (
+	"aviamess/internal/model"
+)
 
 type CrewService interface {
-	CreateAssignment(
-		flightID int,
-		request crew.CreateCrewAssignmentRequest,
-	) (crew.CrewAssignment, error)
+	CreateAssignment(flightID int, pilotID int, role string) (model.CrewAssignment, error)
 
-	GetPilotFlights(pilotID int) ([]crew.PilotFlightResponse, error)
+	GetPilotFlights(pilotID int) ([]model.PilotFlight, error)
 }

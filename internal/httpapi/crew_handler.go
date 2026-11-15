@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"aviamess/internal/crew"
+	"aviamess/internal/mapper"
 	"aviamess/internal/service"
 	"encoding/json"
 	"errors"
@@ -39,7 +40,11 @@ func (h *CrewHandler) CreateAssignment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	newAssignment, err := h.service.CreateAssignment(flightID, request)
+	newAssignment, err := h.service.CreateAssignment(
+		flightID,
+		request.PilotID,
+		request.Role,
+	)
 
 	if err != nil {
 		switch {
@@ -68,7 +73,7 @@ func (h *CrewHandler) CreateAssignment(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
 
-	json.NewEncoder(w).Encode(newAssignment)
+	json.NewEncoder(w).Encode(mapper.ToCrewAssignmentResponse(newAssignment))
 }
 
 func (h *CrewHandler) GetPilotFlights(w http.ResponseWriter, r *http.Request) {
@@ -94,5 +99,14 @@ func (h *CrewHandler) GetPilotFlights(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 
-	json.NewEncoder(w).Encode(flights)
+	result := make([]crew.PilotFlightResponse, 0, len(flights))
+
+	for _, pf := range flights {
+		result = append(
+			result,
+			mapper.ToPilotFlightResponse(pf.Flight, pf.Role),
+		)
+	}
+
+	json.NewEncoder(w).Encode(result)
 }

@@ -1,8 +1,8 @@
 package service
 
-import "aviamess/internal/pilot"
+import "aviamess/internal/model"
 
 type PilotService interface {
-	GetAll() []pilot.Pilot
-	GetByID(id int) (pilot.Pilot, bool)
+	GetAll() []model.Pilot
+	GetByID(id int) (model.Pilot, bool)
 }
