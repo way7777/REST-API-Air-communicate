@@ -88,10 +88,20 @@ func CreateFlight(w http.ResponseWriter, r *http.Request) {
 			newID = flight.ID + 1
 		}
 
-		if flight.FlightNumber == request.FlightNumber &&
-			flight.DepartureTime == request.DepartureTime {
-			http.Error(w, "Рейс с таким номером и временем уже существует", http.StatusConflict)
-			return
+		if flight.FlightNumber == request.FlightNumber {
+			existingDeparture, err := time.Parse(
+				time.RFC3339,
+				flight.DepartureTime,
+			)
+			if err != nil {
+				http.Error(w, "Ошибка времени существующего рейса", http.StatusInternalServerError)
+				return
+			}
+
+			if existingDeparture.Equal(departure) {
+				http.Error(w, "Рейс с таким номером и временем уже существует", http.StatusConflict)
+				return
+			}
 		}
 	}
 
