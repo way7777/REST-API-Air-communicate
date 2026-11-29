@@ -3,7 +3,7 @@ package service
 import (
 	"aviamess/internal/model"
 	"fmt"
-	"time"
+	"log"
 )
 
 type CrewServiceImpl struct {
@@ -45,69 +45,40 @@ func (s *CrewServiceImpl) CreateAssignment(
 		return model.CrewAssignment{}, ErrPilotNotFound
 	}
 
-	if selectedFlight.IsInternational && selectedPilot.EnglishLevel < 4 {
-		return model.CrewAssignment{},
-			fmt.Errorf(
-				"%w: для международного рейса требуется уровень английского ICAO не ниже 4",
-				ErrPilotNotQualified,
-			)
-	}
-
 	if role != "captain" && role != "first_officer" {
 		return model.CrewAssignment{}, ErrInvalidCrewRole
 	}
 
 	if selectedFlight.Status != "planned" {
 		return model.CrewAssignment{},
-			fmt.Errorf("%w: назначение возможно только на запланированный рейс", ErrCrewConflict)
-	}
-
-	hasRating := false
-
-	for _, aircraftType := range selectedPilot.AircraftRatings {
-		if aircraftType == selectedFlight.AircraftType {
-			hasRating = true
-			break
-		}
-	}
-
-	if !hasRating {
-		return model.CrewAssignment{},
-			fmt.Errorf("%w: отсутствует допуск к данному типу самолёта", ErrPilotNotQualified)
-	}
-
-	medicalValidUntil := selectedPilot.MedicalValidUntil
-
-	if medicalValidUntil.IsZero() {
-		return model.CrewAssignment{},
-			fmt.Errorf("%w: отсутствует срок действия медицинского заключения",
-				ErrPilotNotQualified)
+			fmt.Errorf(
+				"%w: назначение возможно только на запланированный рейс",
+				ErrCrewConflict,
+			)
 	}
 
 	departureTime := selectedFlight.DepartureTime
 
-	departureDate := departureTime.Format(time.DateOnly)
-	medicalExpiryDate := medicalValidUntil.Format(time.DateOnly)
+	if departureTime.IsZero() ||
+		selectedFlight.ArrivalTime.IsZero() ||
+		!selectedFlight.ArrivalTime.After(departureTime) {
 
-	if departureDate > medicalExpiryDate {
-		return model.CrewAssignment{},
-			fmt.Errorf("%w: срок медицинского заключения истёк",
-				ErrPilotNotQualified)
+		return model.CrewAssignment{}, ErrInvalidFlightSchedule
 	}
 
-	switch role {
-	case "captain":
-		if selectedPilot.LicenseType != "ATPL" {
-			return model.CrewAssignment{},
-				fmt.Errorf("%w: для назначения КВС требуется свидетельство ATPL", ErrPilotNotQualified)
-		}
+	if err := validatePilotQualification(
+		selectedPilot,
+		selectedFlight,
+		role,
+	); err != nil {
+		return model.CrewAssignment{}, err
+	}
 
-	case "first_officer":
-		if selectedPilot.LicenseType != "CPL" &&
-			selectedPilot.LicenseType != "ATPL" {
-			return model.CrewAssignment{},
-				fmt.Errorf("%w: для назначения второго пилота требуется CPL или ATPL", ErrPilotNotQualified)
-		}
+	if err := validatePilotAvailability(
+		selectedPilot,
+		selectedFlight,
+	); err != nil {
+		return model.CrewAssignment{}, err
 	}
 
 	for _, assignment := range s.assignments {
@@ -127,11 +98,6 @@ func (s *CrewServiceImpl) CreateAssignment(
 	}
 
 	arrivalTime := selectedFlight.ArrivalTime
-
-	if arrivalTime.IsZero() || !arrivalTime.After(departureTime) {
-		return model.CrewAssignment{},
-			ErrInvalidFlightSchedule
-	}
 
 	for _, assignment := range s.assignments {
 		if assignment.PilotID != pilotID ||
@@ -186,8 +152,9 @@ func (s *CrewServiceImpl) CreateAssignment(
 	s.assignments = append(s.assignments, newAssignment)
 
 	if err := s.notifier.AssignmentCreated(newAssignment); err != nil {
-		return newAssignment, fmt.Errorf(
-			"назначение создано, но уведомление не отправлено: %w",
+		log.Printf(
+			"[NOTIFICATION ERROR] Назначение %d создано, уведомление не отправлено: %v",
+			newAssignment.ID,
 			err,
 		)
 	}
@@ -251,8 +218,9 @@ func (s *CrewServiceImpl) DeleteAssignment(id int) error {
 		)
 
 		if err := s.notifier.AssignmentDeleted(assignment); err != nil {
-			return fmt.Errorf(
-				"назначение удалено, но уведомление не отправлено: %w",
+			log.Printf(
+				"[NOTIFICATION ERROR] Назначение %d удалено, уведомление не отправлено: %v",
+				assignment.ID,
 				err,
 			)
 		}
@@ -295,14 +263,19 @@ func (s *CrewServiceImpl) UpdateAssignmentRole(
 			return model.CrewAssignment{}, ErrPilotNotFound
 		}
 
-		if role == "captain" && pilot.LicenseType != "ATPL" {
-			return model.CrewAssignment{}, ErrPilotNotQualified
+		if err := validatePilotQualification(
+			pilot,
+			flight,
+			role,
+		); err != nil {
+			return model.CrewAssignment{}, err
 		}
 
-		if role == "first_officer" &&
-			pilot.LicenseType != "CPL" &&
-			pilot.LicenseType != "ATPL" {
-			return model.CrewAssignment{}, ErrPilotNotQualified
+		if err := validatePilotAvailability(
+			pilot,
+			flight,
+		); err != nil {
+			return model.CrewAssignment{}, err
 		}
 
 		for _, other := range s.assignments {
@@ -318,8 +291,9 @@ func (s *CrewServiceImpl) UpdateAssignmentRole(
 		updated := s.assignments[i]
 
 		if err := s.notifier.AssignmentUpdated(updated); err != nil {
-			return updated, fmt.Errorf(
-				"назначение изменено, но уведомление не отправлено: %w",
+			log.Printf(
+				"[NOTIFICATION ERROR] Назначение %d изменено, уведомление не отправлено: %v",
+				updated.ID,
 				err,
 			)
 		}
@@ -328,4 +302,253 @@ func (s *CrewServiceImpl) UpdateAssignmentRole(
 	}
 
 	return model.CrewAssignment{}, ErrAssignmentNotFound
+}
+
+func (s *CrewServiceImpl) IsCrewReady(flightID int) bool {
+	flight, found := s.flightService.GetByID(flightID)
+
+	if !found || flight.Status != "planned" {
+		return false
+	}
+
+	captains := 0
+	firstOfficers := 0
+
+	for _, assignment := range s.assignments {
+		if assignment.FlightID != flightID ||
+			assignment.Status != "active" {
+			continue
+		}
+
+		switch assignment.Role {
+		case "captain":
+			captains++
+
+		case "first_officer":
+			firstOfficers++
+		}
+	}
+
+	return captains == 1 && firstOfficers == 1
+}
+
+func (s *CrewServiceImpl) CancelFlight(
+	flightID int,
+) (model.Flight, error) {
+
+	cancelledFlight, err := s.flightService.Cancel(flightID)
+
+	if err != nil {
+		return model.Flight{}, err
+	}
+
+	cancelledAssignments := []model.CrewAssignment{}
+
+	for i, assignment := range s.assignments {
+		if assignment.FlightID != flightID ||
+			assignment.Status != "active" {
+			continue
+		}
+
+		s.assignments[i].Status = "cancelled"
+
+		cancelledAssignments = append(
+			cancelledAssignments,
+			s.assignments[i],
+		)
+	}
+
+	for _, assignment := range cancelledAssignments {
+		if err := s.notifier.AssignmentUpdated(assignment); err != nil {
+			log.Printf(
+				"[NOTIFICATION ERROR] Назначение %d отменено, уведомление не отправлено: %v",
+				assignment.ID,
+				err,
+			)
+		}
+	}
+
+	return cancelledFlight, nil
+}
+
+func (s *CrewServiceImpl) HasActivePilotAssignments(
+	pilotID int,
+) bool {
+
+	for _, assignment := range s.assignments {
+		if assignment.PilotID == pilotID &&
+			assignment.Status == "active" {
+			return true
+		}
+	}
+
+	return false
+}
+
+func (s *CrewServiceImpl) ReplacePilot(
+	assignmentID int,
+	newPilotID int,
+) (model.CrewAssignment, error) {
+
+	for i, assignment := range s.assignments {
+		if assignment.ID != assignmentID ||
+			assignment.Status != "active" {
+			continue
+		}
+
+		flight, found := s.flightService.GetByID(
+			assignment.FlightID,
+		)
+
+		if !found {
+			return model.CrewAssignment{}, ErrFlightNotFound
+		}
+
+		if flight.Status != "planned" {
+			return model.CrewAssignment{}, ErrCrewConflict
+		}
+
+		newPilot, found := s.pilotService.GetByID(newPilotID)
+
+		if !found {
+			return model.CrewAssignment{}, ErrPilotNotFound
+		}
+
+		// Если выбран тот же пилот, изменение не требуется.
+		if assignment.PilotID == newPilotID {
+			return assignment, nil
+		}
+
+		// Проверяем корректность расписания.
+		if flight.DepartureTime.IsZero() ||
+			flight.ArrivalTime.IsZero() ||
+			!flight.ArrivalTime.After(flight.DepartureTime) {
+
+			return model.CrewAssignment{},
+				ErrInvalidFlightSchedule
+		}
+
+		// Проверяем квалификацию нового пилота.
+		if err := validatePilotQualification(
+			newPilot,
+			flight,
+			assignment.Role,
+		); err != nil {
+			return model.CrewAssignment{}, err
+		}
+
+		// Проверяем периоды недоступности.
+		if err := validatePilotAvailability(
+			newPilot,
+			flight,
+		); err != nil {
+			return model.CrewAssignment{}, err
+		}
+
+		// Проверяем существующие назначения нового пилота.
+		for _, other := range s.assignments {
+			if other.Status != "active" ||
+				other.PilotID != newPilotID {
+				continue
+			}
+
+			if other.FlightID == assignment.FlightID {
+				return model.CrewAssignment{},
+					fmt.Errorf(
+						"%w: пилот уже назначен на данный рейс",
+						ErrCrewConflict,
+					)
+			}
+
+			otherFlight, found := s.flightService.GetByID(
+				other.FlightID,
+			)
+
+			if !found {
+				return model.CrewAssignment{},
+					ErrAssignmentFlightNotFound
+			}
+
+			if otherFlight.Status != "planned" {
+				continue
+			}
+
+			if otherFlight.DepartureTime.IsZero() ||
+				otherFlight.ArrivalTime.IsZero() ||
+				!otherFlight.ArrivalTime.After(
+					otherFlight.DepartureTime,
+				) {
+
+				return model.CrewAssignment{},
+					ErrInvalidFlightSchedule
+			}
+
+			if flight.DepartureTime.Before(
+				otherFlight.ArrivalTime,
+			) && otherFlight.DepartureTime.Before(
+				flight.ArrivalTime,
+			) {
+
+				return model.CrewAssignment{},
+					fmt.Errorf(
+						"%w: новый пилот назначен на пересекающийся рейс",
+						ErrCrewConflict,
+					)
+			}
+		}
+
+		// Все проверки пройдены.
+		// Сохраняем сведения о прежнем назначении.
+		oldAssignment := assignment
+
+		// Заменяем пилота, сохраняя ID, рейс и роль.
+		s.assignments[i].PilotID = newPilotID
+
+		updatedAssignment := s.assignments[i]
+
+		// Уведомляем исключённого пилота.
+		if err := s.notifier.AssignmentDeleted(
+			oldAssignment,
+		); err != nil {
+			log.Printf(
+				"[NOTIFICATION ERROR] Ошибка уведомления исключённого пилота: %v",
+				err,
+			)
+		}
+
+		// Уведомляем нового пилота.
+		if err := s.notifier.AssignmentCreated(
+			updatedAssignment,
+		); err != nil {
+			log.Printf(
+				"[NOTIFICATION ERROR] Ошибка уведомления нового пилота: %v",
+				err,
+			)
+		}
+
+		return updatedAssignment, nil
+	}
+
+	return model.CrewAssignment{}, ErrAssignmentNotFound
+}
+
+func (s *CrewServiceImpl) GetFlightCrew(
+	flightID int,
+) ([]model.CrewAssignment, error) {
+
+	if _, found := s.flightService.GetByID(flightID); !found {
+		return nil, ErrFlightNotFound
+	}
+
+	result := []model.CrewAssignment{}
+
+	for _, assignment := range s.assignments {
+		if assignment.FlightID == flightID &&
+			assignment.Status == "active" {
+
+			result = append(result, assignment)
+		}
+	}
+
+	return result, nil
 }

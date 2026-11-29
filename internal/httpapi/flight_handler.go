@@ -89,6 +89,7 @@ func (h *FlightHandler) CreateFlight(w http.ResponseWriter, r *http.Request) {
 	response := mapper.ToFlightResponse(createdFlight)
 
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Location", "/api/flights/"+strconv.Itoa(createdFlight.ID))
 	w.WriteHeader(http.StatusCreated)
 
 	json.NewEncoder(w).Encode(response)
@@ -119,4 +120,48 @@ func (h *FlightHandler) DeleteFlight(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *FlightHandler) CancelFlight(
+	w http.ResponseWriter,
+	r *http.Request,
+) {
+	id, err := strconv.Atoi(r.PathValue("id"))
+
+	if err != nil || id <= 0 {
+		http.Error(
+			w,
+			"Некорректный ID рейса",
+			http.StatusBadRequest,
+		)
+		return
+	}
+
+	cancelledFlight, err := h.crewService.CancelFlight(id)
+
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrFlightNotFound):
+			http.Error(w, err.Error(), http.StatusNotFound)
+
+		case errors.Is(err, service.ErrFlightCannotBeCancelled):
+			http.Error(w, err.Error(), http.StatusConflict)
+
+		default:
+			http.Error(
+				w,
+				"Внутренняя ошибка сервера",
+				http.StatusInternalServerError,
+			)
+		}
+
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+
+	json.NewEncoder(w).Encode(
+		mapper.ToFlightResponse(cancelledFlight),
+	)
 }

@@ -16,4 +16,7 @@ var (
 	ErrAssignmentFlightNotFound   = errors.New("рейс существующего назначения не найден")
 	ErrFlightHasActiveAssignments = errors.New("невозможно удалить рейс с активными назначениями экипажа")
 	ErrAssignmentNotFound         = errors.New("назначение экипажа не найдено")
+
+	ErrFlightCannotBeCancelled   = errors.New("рейс не может быть отменён")
+	ErrPilotHasActiveAssignments = errors.New("невозможно удалить пилота с активными назначениями")
 )

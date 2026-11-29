@@ -137,3 +137,21 @@ func (s *FlightServiceImpl) Delete(
 
 	return ErrFlightNotFound
 }
+
+func (s *FlightServiceImpl) Cancel(id int) (model.Flight, error) {
+	for i, f := range s.flights {
+		if f.ID != id {
+			continue
+		}
+
+		if f.Status != "planned" {
+			return model.Flight{}, ErrFlightCannotBeCancelled
+		}
+
+		s.flights[i].Status = "cancelled"
+
+		return s.flights[i], nil
+	}
+
+	return model.Flight{}, ErrFlightNotFound
+}

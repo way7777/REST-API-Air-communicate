@@ -6,6 +6,7 @@ import (
 	"aviamess/internal/service"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"strconv"
 )
@@ -65,6 +66,7 @@ func (h *CrewHandler) CreateAssignment(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusUnprocessableEntity)
 
 		default:
+			log.Printf("Ошибка создания назначения или отправки уведомления: %v", err)
 			http.Error(w, "Внутренняя ошибка сервера", http.StatusInternalServerError)
 		}
 		return
@@ -180,4 +182,142 @@ func (h *CrewHandler) UpdateAssignmentRole(w http.ResponseWriter, r *http.Reques
 	w.WriteHeader(http.StatusOK)
 
 	json.NewEncoder(w).Encode(mapper.ToCrewAssignmentResponse(updated))
+}
+
+func (h *CrewHandler) GetFlightCrew(
+	w http.ResponseWriter,
+	r *http.Request,
+) {
+	flightID, err := strconv.Atoi(r.PathValue("id"))
+
+	if err != nil || flightID <= 0 {
+		http.Error(
+			w,
+			"Некорректный ID рейса",
+			http.StatusBadRequest,
+		)
+		return
+	}
+
+	assignments, err := h.service.GetFlightCrew(flightID)
+
+	if err != nil {
+		if errors.Is(err, service.ErrFlightNotFound) {
+			http.Error(w, err.Error(), http.StatusNotFound)
+			return
+		}
+
+		http.Error(
+			w,
+			"Внутренняя ошибка сервера",
+			http.StatusInternalServerError,
+		)
+		return
+	}
+
+	result := make(
+		[]crew.CrewAssignment,
+		0,
+		len(assignments),
+	)
+
+	for _, assignment := range assignments {
+		result = append(
+			result,
+			mapper.ToCrewAssignmentResponse(assignment),
+		)
+	}
+
+	response := crew.FlightCrewResponse{
+		FlightID:    flightID,
+		Ready:       h.service.IsCrewReady(flightID),
+		Assignments: result,
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+
+	json.NewEncoder(w).Encode(response)
+}
+
+func (h *CrewHandler) ReplacePilot(
+	w http.ResponseWriter,
+	r *http.Request,
+) {
+	id, err := strconv.Atoi(r.PathValue("id"))
+
+	if err != nil || id <= 0 {
+		http.Error(
+			w,
+			"Некорректный ID назначения",
+			http.StatusBadRequest,
+		)
+		return
+	}
+
+	var request crew.ReplacePilotRequest
+
+	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+		http.Error(
+			w,
+			"Некорректный JSON",
+			http.StatusBadRequest,
+		)
+		return
+	}
+
+	if request.PilotID <= 0 {
+		http.Error(
+			w,
+			"Некорректный ID пилота",
+			http.StatusBadRequest,
+		)
+		return
+	}
+
+	updated, err := h.service.ReplacePilot(
+		id,
+		request.PilotID,
+	)
+
+	if err != nil {
+		switch {
+		case errors.Is(err, service.ErrAssignmentNotFound),
+			errors.Is(err, service.ErrFlightNotFound),
+			errors.Is(err, service.ErrPilotNotFound):
+
+			http.Error(w, err.Error(), http.StatusNotFound)
+
+		case errors.Is(err, service.ErrCrewConflict):
+
+			http.Error(w, err.Error(), http.StatusConflict)
+
+		case errors.Is(err, service.ErrPilotNotQualified),
+			errors.Is(err, service.ErrInvalidFlightSchedule):
+
+			http.Error(
+				w,
+				err.Error(),
+				http.StatusUnprocessableEntity,
+			)
+
+		default:
+			log.Printf("Ошибка замены пилота: %v", err)
+
+			http.Error(
+				w,
+				"Внутренняя ошибка сервера",
+				http.StatusInternalServerError,
+			)
+		}
+
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+
+	json.NewEncoder(w).Encode(
+		mapper.ToCrewAssignmentResponse(updated),
+	)
 }
