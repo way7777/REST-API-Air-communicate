@@ -24,3 +24,13 @@ type PilotFlightResponse struct {
 	FlightStatus     string `json:"flightStatus"`
 	CrewRole         string `json:"crewRole"`
 }
+
+type ReplacePilotRequest struct {
+	PilotID int `json:"pilotId"`
+}
+
+type FlightCrewResponse struct {
+	FlightID    int              `json:"flightId"`
+	Ready       bool             `json:"ready"`
+	Assignments []CrewAssignment `json:"assignments"`
+}

@@ -9,6 +9,7 @@ type FlightResponse struct {
 	ArrivalTime      string `json:"arrivalTime"`
 	AircraftType     string `json:"aircraftType"`
 	Status           string `json:"status"`
+	IsInternational  bool   `json:"isInternational"`
 }
 
 type CreateFlightRequest struct {
@@ -18,4 +19,5 @@ type CreateFlightRequest struct {
 	DepartureTime    string `json:"departureTime"`
 	ArrivalTime      string `json:"arrivalTime"`
 	AircraftType     string `json:"aircraftType"`
+	IsInternational  bool   `json:"isInternational"`
 }
