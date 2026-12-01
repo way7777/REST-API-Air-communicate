@@ -36,25 +36,39 @@ func (s *CrewServiceImpl) CreateAssignment(
 	selectedFlight, found := s.flightService.GetByID(flightID)
 
 	if !found {
-		return model.CrewAssignment{}, ErrFlightNotFound
+		return model.CrewAssignment{}, newContextError(
+			ErrFlightNotFound,
+			"Авиарейс с идентификатором %d не найден.",
+			flightID,
+		)
 	}
 
 	selectedPilot, found := s.pilotService.GetByID(pilotID)
 
 	if !found {
-		return model.CrewAssignment{}, ErrPilotNotFound
+		return model.CrewAssignment{}, newContextError(
+			ErrPilotNotFound,
+			"Пилот с идентификатором %d не найден.",
+			pilotID,
+		)
 	}
 
 	if role != "captain" && role != "first_officer" {
-		return model.CrewAssignment{}, ErrInvalidCrewRole
+		return model.CrewAssignment{}, newContextError(
+			ErrInvalidCrewRole,
+			"Указана недопустимая роль %q. Допустимые значения: captain (командир воздушного судна) и first_officer (второй пилот).",
+			role,
+		)
 	}
 
 	if selectedFlight.Status != "planned" {
-		return model.CrewAssignment{},
-			fmt.Errorf(
-				"%w: назначение возможно только на запланированный рейс",
-				ErrCrewConflict,
-			)
+		return model.CrewAssignment{}, newContextError(
+			ErrCrewConflict,
+			"Невозможно назначить пилота %s на рейс %s. Текущий статус рейса: %s. Назначение возможно только на запланированный рейс.",
+			describePilot(selectedPilot),
+			describeFlight(selectedFlight),
+			flightStatusName(selectedFlight.Status),
+		)
 	}
 
 	departureTime := selectedFlight.DepartureTime
@@ -63,7 +77,11 @@ func (s *CrewServiceImpl) CreateAssignment(
 		selectedFlight.ArrivalTime.IsZero() ||
 		!selectedFlight.ArrivalTime.After(departureTime) {
 
-		return model.CrewAssignment{}, ErrInvalidFlightSchedule
+		return model.CrewAssignment{}, newContextError(
+			ErrInvalidFlightSchedule,
+			"Невозможно сформировать экипаж рейса %s: расписание некорректно. Время вылета и прибытия должно быть указано, а время прибытия должно быть позже времени вылета.",
+			describeFlight(selectedFlight),
+		)
 	}
 
 	if err := validatePilotQualification(
@@ -82,34 +100,68 @@ func (s *CrewServiceImpl) CreateAssignment(
 	}
 
 	for _, assignment := range s.assignments {
-		if assignment.FlightID != flightID || assignment.Status != "active" {
+
+		if assignment.FlightID != flightID ||
+			assignment.Status != "active" {
 			continue
 		}
 
 		if assignment.PilotID == pilotID {
-			return model.CrewAssignment{},
-				fmt.Errorf("%w: пилот уже назначен на данный рейс", ErrCrewConflict)
+			return model.CrewAssignment{}, newContextError(
+				ErrCrewConflict,
+				"Пилот %s уже назначен на рейс %s на роль «%s» (ID назначения: %d). Повторное назначение невозможно.",
+				describePilot(selectedPilot),
+				describeFlight(selectedFlight),
+				roleName(assignment.Role),
+				assignment.ID,
+			)
 		}
 
 		if assignment.Role == role {
-			return model.CrewAssignment{},
-				fmt.Errorf("%w: указанная роль в экипаже уже занята", ErrCrewConflict)
+
+			occupyingPilot := fmt.Sprintf(
+				"пилот с ID %d",
+				assignment.PilotID,
+			)
+
+			if p, found := s.pilotService.GetByID(
+				assignment.PilotID,
+			); found {
+				occupyingPilot = describePilot(p)
+			}
+
+			return model.CrewAssignment{}, newContextError(
+				ErrCrewConflict,
+				"Невозможно назначить пилота %s на рейс %s: роль «%s» уже занята. Назначенный пилот: %s (ID назначения: %d).",
+				describePilot(selectedPilot),
+				describeFlight(selectedFlight),
+				roleName(role),
+				occupyingPilot,
+				assignment.ID,
+			)
 		}
 	}
 
 	arrivalTime := selectedFlight.ArrivalTime
 
 	for _, assignment := range s.assignments {
+
 		if assignment.PilotID != pilotID ||
 			assignment.Status != "active" {
 			continue
 		}
 
-		otherFlight, found := s.flightService.GetByID(assignment.FlightID)
+		otherFlight, found := s.flightService.GetByID(
+			assignment.FlightID,
+		)
 
 		if !found {
-			return model.CrewAssignment{},
-				ErrAssignmentFlightNotFound
+			return model.CrewAssignment{}, newContextError(
+				ErrAssignmentFlightNotFound,
+				"Для назначения с ID %d не найден авиарейс с ID %d.",
+				assignment.ID,
+				assignment.FlightID,
+			)
 		}
 
 		if otherFlight.Status != "planned" {
@@ -122,14 +174,25 @@ func (s *CrewServiceImpl) CreateAssignment(
 		if otherDeparture.IsZero() ||
 			otherArrival.IsZero() ||
 			!otherArrival.After(otherDeparture) {
-			return model.CrewAssignment{},
-				ErrInvalidFlightSchedule
+
+			return model.CrewAssignment{}, newContextError(
+				ErrInvalidFlightSchedule,
+				"Невозможно проверить доступность пилота %s: расписание ранее назначенного рейса %s некорректно.",
+				describePilot(selectedPilot),
+				describeFlight(otherFlight),
+			)
 		}
 
 		if departureTime.Before(otherArrival) &&
 			otherDeparture.Before(arrivalTime) {
-			return model.CrewAssignment{},
-				fmt.Errorf("%w: пилот уже назначен на пересекающийся рейс", ErrCrewConflict)
+
+			return model.CrewAssignment{}, newContextError(
+				ErrCrewConflict,
+				"Пилот %s уже назначен на рейс %s. Расписание этого рейса пересекается с расписанием нового рейса %s. Назначение невозможно.",
+				describePilot(selectedPilot),
+				describeFlight(otherFlight),
+				describeFlight(selectedFlight),
+			)
 		}
 	}
 
@@ -160,28 +223,42 @@ func (s *CrewServiceImpl) CreateAssignment(
 	}
 
 	return newAssignment, nil
-
 }
 
-func (s *CrewServiceImpl) GetPilotFlights(pilotID int) ([]model.PilotFlight, error) {
+func (s *CrewServiceImpl) GetPilotFlights(
+	pilotID int,
+) ([]model.PilotFlight, error) {
+
 	_, found := s.pilotService.GetByID(pilotID)
 
 	if !found {
-		return nil, ErrPilotNotFound
+		return nil, newContextError(
+			ErrPilotNotFound,
+			"Пилот с идентификатором %d не найден.",
+			pilotID,
+		)
 	}
 
 	result := []model.PilotFlight{}
 
 	for _, assignment := range s.assignments {
+
 		if assignment.PilotID != pilotID ||
 			assignment.Status != "active" {
 			continue
 		}
 
-		f, found := s.flightService.GetByID(assignment.FlightID)
+		f, found := s.flightService.GetByID(
+			assignment.FlightID,
+		)
 
 		if !found {
-			return nil, ErrAssignmentFlightNotFound
+			return nil, newContextError(
+				ErrAssignmentFlightNotFound,
+				"Для назначения с ID %d не найден авиарейс с ID %d.",
+				assignment.ID,
+				assignment.FlightID,
+			)
 		}
 
 		pilotFlight := model.PilotFlight{
@@ -207,7 +284,9 @@ func (s *CrewServiceImpl) HasActiveAssignments(flightID int) bool {
 }
 
 func (s *CrewServiceImpl) DeleteAssignment(id int) error {
+
 	for i, assignment := range s.assignments {
+
 		if assignment.ID != id {
 			continue
 		}
@@ -218,6 +297,7 @@ func (s *CrewServiceImpl) DeleteAssignment(id int) error {
 		)
 
 		if err := s.notifier.AssignmentDeleted(assignment); err != nil {
+
 			log.Printf(
 				"[NOTIFICATION ERROR] Назначение %d удалено, уведомление не отправлено: %v",
 				assignment.ID,
@@ -228,7 +308,11 @@ func (s *CrewServiceImpl) DeleteAssignment(id int) error {
 		return nil
 	}
 
-	return ErrAssignmentNotFound
+	return newContextError(
+		ErrAssignmentNotFound,
+		"Назначение члена экипажа с идентификатором %d не найдено.",
+		id,
+	)
 }
 
 func (s *CrewServiceImpl) UpdateAssignmentRole(
@@ -237,30 +321,62 @@ func (s *CrewServiceImpl) UpdateAssignmentRole(
 ) (model.CrewAssignment, error) {
 
 	if role != "captain" && role != "first_officer" {
-		return model.CrewAssignment{}, ErrInvalidCrewRole
+		return model.CrewAssignment{}, newContextError(
+			ErrInvalidCrewRole,
+			"Указана недопустимая роль %q. Допустимые значения: captain (командир воздушного судна) и first_officer (второй пилот).",
+			role,
+		)
 	}
 
 	for i, assignment := range s.assignments {
-		if assignment.ID != id || assignment.Status != "active" {
+
+		if assignment.ID != id {
 			continue
+		}
+
+		if assignment.Status != "active" {
+			return model.CrewAssignment{}, newContextError(
+				ErrAssignmentNotFound,
+				"Невозможно изменить назначение с ID %d: назначение неактивно. Изменению подлежат только активные назначения.",
+				id,
+			)
 		}
 
 		if assignment.Role == role {
 			return assignment, nil
 		}
 
-		flight, found := s.flightService.GetByID(assignment.FlightID)
+		flight, found := s.flightService.GetByID(
+			assignment.FlightID,
+		)
+
 		if !found {
-			return model.CrewAssignment{}, ErrFlightNotFound
+			return model.CrewAssignment{}, newContextError(
+				ErrFlightNotFound,
+				"Авиарейс с идентификатором %d не найден.",
+				assignment.FlightID,
+			)
 		}
 
 		if flight.Status != "planned" {
-			return model.CrewAssignment{}, ErrCrewConflict
+			return model.CrewAssignment{}, newContextError(
+				ErrCrewConflict,
+				"Невозможно изменить роль в экипаже рейса %s. Текущий статус рейса: %s. Изменение возможно только для запланированных рейсов.",
+				describeFlight(flight),
+				flightStatusName(flight.Status),
+			)
 		}
 
-		pilot, found := s.pilotService.GetByID(assignment.PilotID)
+		pilot, found := s.pilotService.GetByID(
+			assignment.PilotID,
+		)
+
 		if !found {
-			return model.CrewAssignment{}, ErrPilotNotFound
+			return model.CrewAssignment{}, newContextError(
+				ErrPilotNotFound,
+				"Пилот с идентификатором %d не найден.",
+				assignment.PilotID,
+			)
 		}
 
 		if err := validatePilotQualification(
@@ -279,11 +395,32 @@ func (s *CrewServiceImpl) UpdateAssignmentRole(
 		}
 
 		for _, other := range s.assignments {
+
 			if other.ID != id &&
 				other.FlightID == assignment.FlightID &&
 				other.Status == "active" &&
 				other.Role == role {
-				return model.CrewAssignment{}, ErrCrewConflict
+
+				occupyingPilot := fmt.Sprintf(
+					"пилот с ID %d",
+					other.PilotID,
+				)
+
+				if p, found := s.pilotService.GetByID(
+					other.PilotID,
+				); found {
+					occupyingPilot = describePilot(p)
+				}
+
+				return model.CrewAssignment{}, newContextError(
+					ErrCrewConflict,
+					"Невозможно изменить роль пилота %s с «%s» на «%s» в экипаже рейса %s. Новая роль уже занята. Назначенный пилот: %s.",
+					describePilot(pilot),
+					roleName(assignment.Role),
+					roleName(role),
+					describeFlight(flight),
+					occupyingPilot,
+				)
 			}
 		}
 
@@ -301,7 +438,11 @@ func (s *CrewServiceImpl) UpdateAssignmentRole(
 		return updated, nil
 	}
 
-	return model.CrewAssignment{}, ErrAssignmentNotFound
+	return model.CrewAssignment{}, newContextError(
+		ErrAssignmentNotFound,
+		"Назначение члена экипажа с идентификатором %d не найдено.",
+		id,
+	)
 }
 
 func (s *CrewServiceImpl) IsCrewReady(flightID int) bool {
@@ -391,9 +532,17 @@ func (s *CrewServiceImpl) ReplacePilot(
 ) (model.CrewAssignment, error) {
 
 	for i, assignment := range s.assignments {
-		if assignment.ID != assignmentID ||
-			assignment.Status != "active" {
+
+		if assignment.ID != assignmentID {
 			continue
+		}
+
+		if assignment.Status != "active" {
+			return model.CrewAssignment{}, newContextError(
+				ErrAssignmentNotFound,
+				"Невозможно заменить пилота в назначении с ID %d: назначение неактивно.",
+				assignmentID,
+			)
 		}
 
 		flight, found := s.flightService.GetByID(
@@ -401,17 +550,31 @@ func (s *CrewServiceImpl) ReplacePilot(
 		)
 
 		if !found {
-			return model.CrewAssignment{}, ErrFlightNotFound
+			return model.CrewAssignment{}, newContextError(
+				ErrFlightNotFound,
+				"Авиарейс с идентификатором %d не найден.",
+				assignment.FlightID,
+			)
 		}
 
 		if flight.Status != "planned" {
-			return model.CrewAssignment{}, ErrCrewConflict
+			return model.CrewAssignment{}, newContextError(
+				ErrCrewConflict,
+				"Невозможно заменить пилота в экипаже рейса %s. Текущий статус рейса: %s. Замена возможна только для запланированного рейса.",
+				describeFlight(flight),
+				flightStatusName(flight.Status),
+			)
 		}
 
 		newPilot, found := s.pilotService.GetByID(newPilotID)
 
 		if !found {
-			return model.CrewAssignment{}, ErrPilotNotFound
+			return model.CrewAssignment{}, newContextError(
+				ErrPilotNotFound,
+				"Невозможно заменить пилота в назначении с ID %d: новый пилот с идентификатором %d не найден.",
+				assignmentID,
+				newPilotID,
+			)
 		}
 
 		// Если выбран тот же пилот, изменение не требуется.
@@ -424,8 +587,11 @@ func (s *CrewServiceImpl) ReplacePilot(
 			flight.ArrivalTime.IsZero() ||
 			!flight.ArrivalTime.After(flight.DepartureTime) {
 
-			return model.CrewAssignment{},
-				ErrInvalidFlightSchedule
+			return model.CrewAssignment{}, newContextError(
+				ErrInvalidFlightSchedule,
+				"Невозможно заменить пилота: расписание рейса %s некорректно.",
+				describeFlight(flight),
+			)
 		}
 
 		// Проверяем квалификацию нового пилота.
@@ -447,17 +613,21 @@ func (s *CrewServiceImpl) ReplacePilot(
 
 		// Проверяем существующие назначения нового пилота.
 		for _, other := range s.assignments {
+
 			if other.Status != "active" ||
 				other.PilotID != newPilotID {
 				continue
 			}
 
 			if other.FlightID == assignment.FlightID {
-				return model.CrewAssignment{},
-					fmt.Errorf(
-						"%w: пилот уже назначен на данный рейс",
-						ErrCrewConflict,
-					)
+				return model.CrewAssignment{}, newContextError(
+					ErrCrewConflict,
+					"Невозможно заменить пилота в назначении с ID %d: пилот %s уже входит в экипаж рейса %s на роль «%s». Прежнее назначение сохранено.",
+					assignmentID,
+					describePilot(newPilot),
+					describeFlight(flight),
+					roleName(other.Role),
+				)
 			}
 
 			otherFlight, found := s.flightService.GetByID(
@@ -465,8 +635,12 @@ func (s *CrewServiceImpl) ReplacePilot(
 			)
 
 			if !found {
-				return model.CrewAssignment{},
-					ErrAssignmentFlightNotFound
+				return model.CrewAssignment{}, newContextError(
+					ErrAssignmentFlightNotFound,
+					"Для назначения с ID %d не найден авиарейс с ID %d.",
+					other.ID,
+					other.FlightID,
+				)
 			}
 
 			if otherFlight.Status != "planned" {
@@ -479,8 +653,12 @@ func (s *CrewServiceImpl) ReplacePilot(
 					otherFlight.DepartureTime,
 				) {
 
-				return model.CrewAssignment{},
-					ErrInvalidFlightSchedule
+				return model.CrewAssignment{}, newContextError(
+					ErrInvalidFlightSchedule,
+					"Невозможно проверить доступность нового пилота %s: расписание ранее назначенного рейса %s некорректно.",
+					describePilot(newPilot),
+					describeFlight(otherFlight),
+				)
 			}
 
 			if flight.DepartureTime.Before(
@@ -489,16 +667,17 @@ func (s *CrewServiceImpl) ReplacePilot(
 				flight.ArrivalTime,
 			) {
 
-				return model.CrewAssignment{},
-					fmt.Errorf(
-						"%w: новый пилот назначен на пересекающийся рейс",
-						ErrCrewConflict,
-					)
+				return model.CrewAssignment{}, newContextError(
+					ErrCrewConflict,
+					"Невозможно заменить пилота: пилот %s уже назначен на рейс %s, расписание которого пересекается с расписанием рейса %s. Прежнее назначение сохранено.",
+					describePilot(newPilot),
+					describeFlight(otherFlight),
+					describeFlight(flight),
+				)
 			}
 		}
 
 		// Все проверки пройдены.
-		// Сохраняем сведения о прежнем назначении.
 		oldAssignment := assignment
 
 		// Заменяем пилота, сохраняя ID, рейс и роль.
@@ -510,6 +689,7 @@ func (s *CrewServiceImpl) ReplacePilot(
 		if err := s.notifier.AssignmentDeleted(
 			oldAssignment,
 		); err != nil {
+
 			log.Printf(
 				"[NOTIFICATION ERROR] Ошибка уведомления исключённого пилота: %v",
 				err,
@@ -520,6 +700,7 @@ func (s *CrewServiceImpl) ReplacePilot(
 		if err := s.notifier.AssignmentCreated(
 			updatedAssignment,
 		); err != nil {
+
 			log.Printf(
 				"[NOTIFICATION ERROR] Ошибка уведомления нового пилота: %v",
 				err,
@@ -529,7 +710,11 @@ func (s *CrewServiceImpl) ReplacePilot(
 		return updatedAssignment, nil
 	}
 
-	return model.CrewAssignment{}, ErrAssignmentNotFound
+	return model.CrewAssignment{}, newContextError(
+		ErrAssignmentNotFound,
+		"Назначение члена экипажа с идентификатором %d не найдено.",
+		assignmentID,
+	)
 }
 
 func (s *CrewServiceImpl) GetFlightCrew(
@@ -537,12 +722,18 @@ func (s *CrewServiceImpl) GetFlightCrew(
 ) ([]model.CrewAssignment, error) {
 
 	if _, found := s.flightService.GetByID(flightID); !found {
-		return nil, ErrFlightNotFound
+
+		return nil, newContextError(
+			ErrFlightNotFound,
+			"Авиарейс с идентификатором %d не найден.",
+			flightID,
+		)
 	}
 
 	result := []model.CrewAssignment{}
 
 	for _, assignment := range s.assignments {
+
 		if assignment.FlightID == flightID &&
 			assignment.Status == "active" {
 

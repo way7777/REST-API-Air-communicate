@@ -25,19 +25,19 @@ func (h *CrewHandler) CreateAssignment(w http.ResponseWriter, r *http.Request) {
 	flightID, err := strconv.Atoi(r.PathValue("id"))
 
 	if err != nil || flightID <= 0 {
-		http.Error(w, "Некорректный ID рейса", http.StatusBadRequest)
+		writeError(w, http.StatusBadRequest, invalidIDMessage("рейса", r.PathValue("id")))
 		return
 	}
 
 	var request crew.CreateCrewAssignmentRequest
 
 	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-		http.Error(w, "Некорректный JSON", http.StatusBadRequest)
+		writeJSONDecodeError(w, err)
 		return
 	}
 
 	if request.PilotID <= 0 {
-		http.Error(w, "Некорректный ID пилота", http.StatusBadRequest)
+		writeError(w, http.StatusBadRequest, invalidIDMessage("пилота (pilotId)", strconv.Itoa(request.PilotID)))
 		return
 	}
 
@@ -51,23 +51,23 @@ func (h *CrewHandler) CreateAssignment(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case errors.Is(err, service.ErrFlightNotFound),
 			errors.Is(err, service.ErrPilotNotFound):
-			http.Error(w, err.Error(), http.StatusNotFound)
+			writeError(w, http.StatusNotFound, err.Error())
 
 		case errors.Is(err, service.ErrInvalidCrewRole):
-			http.Error(w, err.Error(), http.StatusBadRequest)
+			writeError(w, http.StatusBadRequest, err.Error())
 
 		case errors.Is(err, service.ErrCrewConflict):
-			http.Error(w, err.Error(), http.StatusConflict)
+			writeError(w, http.StatusConflict, err.Error())
 
 		case errors.Is(err, service.ErrPilotNotQualified):
-			http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+			writeError(w, http.StatusUnprocessableEntity, err.Error())
 
 		case errors.Is(err, service.ErrInvalidFlightSchedule):
-			http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+			writeError(w, http.StatusUnprocessableEntity, err.Error())
 
 		default:
 			log.Printf("Ошибка создания назначения или отправки уведомления: %v", err)
-			http.Error(w, "Внутренняя ошибка сервера", http.StatusInternalServerError)
+			writeError(w, http.StatusInternalServerError, "Не удалось выполнить операцию из-за внутренней ошибки сервера. Повторите запрос позже.")
 		}
 		return
 	}
@@ -82,7 +82,7 @@ func (h *CrewHandler) GetPilotFlights(w http.ResponseWriter, r *http.Request) {
 	pilotID, err := strconv.Atoi(r.PathValue("id"))
 
 	if err != nil || pilotID <= 0 {
-		http.Error(w, "Некорректный ID пилота", http.StatusBadRequest)
+		writeError(w, http.StatusBadRequest, invalidIDMessage("пилота", r.PathValue("id")))
 		return
 	}
 
@@ -90,11 +90,11 @@ func (h *CrewHandler) GetPilotFlights(w http.ResponseWriter, r *http.Request) {
 
 	if err != nil {
 		if errors.Is(err, service.ErrPilotNotFound) {
-			http.Error(w, err.Error(), http.StatusNotFound)
+			writeError(w, http.StatusNotFound, err.Error())
 			return
 		}
 
-		http.Error(w, "Внутренняя ошибка сервера", http.StatusInternalServerError)
+		writeError(w, http.StatusInternalServerError, "Не удалось выполнить операцию из-за внутренней ошибки сервера. Повторите запрос позже.")
 		return
 	}
 
@@ -117,7 +117,7 @@ func (h *CrewHandler) DeleteAssignment(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.Atoi(r.PathValue("id"))
 
 	if err != nil || id <= 0 {
-		http.Error(w, "Некорректный ID назначения", http.StatusBadRequest)
+		writeError(w, http.StatusBadRequest, invalidIDMessage("назначения", r.PathValue("id")))
 		return
 	}
 
@@ -126,10 +126,10 @@ func (h *CrewHandler) DeleteAssignment(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		switch {
 		case errors.Is(err, service.ErrAssignmentNotFound):
-			http.Error(w, err.Error(), http.StatusNotFound)
+			writeError(w, http.StatusNotFound, err.Error())
 
 		default:
-			http.Error(w, "Внутренняя ошибка сервера", http.StatusInternalServerError)
+			writeError(w, http.StatusInternalServerError, "Не удалось выполнить операцию из-за внутренней ошибки сервера. Повторите запрос позже.")
 		}
 		return
 	}
@@ -141,7 +141,7 @@ func (h *CrewHandler) UpdateAssignmentRole(w http.ResponseWriter, r *http.Reques
 	id, err := strconv.Atoi(r.PathValue("id"))
 
 	if err != nil || id <= 0 {
-		http.Error(w, "Некорректный ID назначения", http.StatusBadRequest)
+		writeError(w, http.StatusBadRequest, invalidIDMessage("назначения", r.PathValue("id")))
 		return
 	}
 
@@ -150,7 +150,7 @@ func (h *CrewHandler) UpdateAssignmentRole(w http.ResponseWriter, r *http.Reques
 	}
 
 	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-		http.Error(w, "Некорректный JSON", http.StatusBadRequest)
+		writeJSONDecodeError(w, err)
 		return
 	}
 
@@ -161,19 +161,19 @@ func (h *CrewHandler) UpdateAssignmentRole(w http.ResponseWriter, r *http.Reques
 		case errors.Is(err, service.ErrAssignmentNotFound),
 			errors.Is(err, service.ErrFlightNotFound),
 			errors.Is(err, service.ErrPilotNotFound):
-			http.Error(w, err.Error(), http.StatusNotFound)
+			writeError(w, http.StatusNotFound, err.Error())
 
 		case errors.Is(err, service.ErrInvalidCrewRole):
-			http.Error(w, err.Error(), http.StatusBadRequest)
+			writeError(w, http.StatusBadRequest, err.Error())
 
 		case errors.Is(err, service.ErrCrewConflict):
-			http.Error(w, err.Error(), http.StatusConflict)
+			writeError(w, http.StatusConflict, err.Error())
 
 		case errors.Is(err, service.ErrPilotNotQualified):
-			http.Error(w, err.Error(), http.StatusUnprocessableEntity)
+			writeError(w, http.StatusUnprocessableEntity, err.Error())
 
 		default:
-			http.Error(w, "Внутренняя ошибка сервера", http.StatusInternalServerError)
+			writeError(w, http.StatusInternalServerError, "Не удалось выполнить операцию из-за внутренней ошибки сервера. Повторите запрос позже.")
 		}
 		return
 	}
@@ -191,11 +191,7 @@ func (h *CrewHandler) GetFlightCrew(
 	flightID, err := strconv.Atoi(r.PathValue("id"))
 
 	if err != nil || flightID <= 0 {
-		http.Error(
-			w,
-			"Некорректный ID рейса",
-			http.StatusBadRequest,
-		)
+		writeError(w, http.StatusBadRequest, invalidIDMessage("рейса", r.PathValue("id")))
 		return
 	}
 
@@ -203,15 +199,11 @@ func (h *CrewHandler) GetFlightCrew(
 
 	if err != nil {
 		if errors.Is(err, service.ErrFlightNotFound) {
-			http.Error(w, err.Error(), http.StatusNotFound)
+			writeError(w, http.StatusNotFound, err.Error())
 			return
 		}
 
-		http.Error(
-			w,
-			"Внутренняя ошибка сервера",
-			http.StatusInternalServerError,
-		)
+		writeError(w, http.StatusInternalServerError, "Не удалось выполнить операцию из-за внутренней ошибки сервера. Повторите запрос позже.")
 		return
 	}
 
@@ -247,31 +239,19 @@ func (h *CrewHandler) ReplacePilot(
 	id, err := strconv.Atoi(r.PathValue("id"))
 
 	if err != nil || id <= 0 {
-		http.Error(
-			w,
-			"Некорректный ID назначения",
-			http.StatusBadRequest,
-		)
+		writeError(w, http.StatusBadRequest, invalidIDMessage("назначения", r.PathValue("id")))
 		return
 	}
 
 	var request crew.ReplacePilotRequest
 
 	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-		http.Error(
-			w,
-			"Некорректный JSON",
-			http.StatusBadRequest,
-		)
+		writeJSONDecodeError(w, err)
 		return
 	}
 
 	if request.PilotID <= 0 {
-		http.Error(
-			w,
-			"Некорректный ID пилота",
-			http.StatusBadRequest,
-		)
+		writeError(w, http.StatusBadRequest, invalidIDMessage("пилота (pilotId)", strconv.Itoa(request.PilotID)))
 		return
 	}
 
@@ -286,29 +266,21 @@ func (h *CrewHandler) ReplacePilot(
 			errors.Is(err, service.ErrFlightNotFound),
 			errors.Is(err, service.ErrPilotNotFound):
 
-			http.Error(w, err.Error(), http.StatusNotFound)
+			writeError(w, http.StatusNotFound, err.Error())
 
 		case errors.Is(err, service.ErrCrewConflict):
 
-			http.Error(w, err.Error(), http.StatusConflict)
+			writeError(w, http.StatusConflict, err.Error())
 
 		case errors.Is(err, service.ErrPilotNotQualified),
 			errors.Is(err, service.ErrInvalidFlightSchedule):
 
-			http.Error(
-				w,
-				err.Error(),
-				http.StatusUnprocessableEntity,
-			)
+			writeError(w, http.StatusUnprocessableEntity, err.Error())
 
 		default:
 			log.Printf("Ошибка замены пилота: %v", err)
 
-			http.Error(
-				w,
-				"Внутренняя ошибка сервера",
-				http.StatusInternalServerError,
-			)
+			writeError(w, http.StatusInternalServerError, "Не удалось выполнить операцию из-за внутренней ошибки сервера. Повторите запрос позже.")
 		}
 
 		return

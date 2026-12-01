@@ -162,7 +162,11 @@ func (s *PilotServiceImpl) Delete(
 		}
 
 		if hasActiveAssignments(id) {
-			return ErrPilotHasActiveAssignments
+			return newContextError(
+				ErrPilotHasActiveAssignments,
+				"Невозможно удалить пилота %s: у него имеются активные назначения на авиарейсы. Сначала прекратите эти назначения.",
+				describePilot(pilot),
+			)
 		}
 
 		s.pilots = append(
@@ -173,5 +177,9 @@ func (s *PilotServiceImpl) Delete(
 		return nil
 	}
 
-	return ErrPilotNotFound
+	return newContextError(
+		ErrPilotNotFound,
+		"Пилот с идентификатором %d не найден.",
+		id,
+	)
 }

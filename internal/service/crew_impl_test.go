@@ -35,8 +35,16 @@ func TestInternationalFlightRequiresEnglishLevel4(t *testing.T) {
 		t.Fatal("ожидалась ошибка при назначении пилота с ICAO Level 3")
 	}
 
-	if !strings.Contains(err.Error(), "уровень английского ICAO") {
-		t.Fatalf("ожидалась ошибка проверки английского, получено: %v", err)
+	if !errors.Is(err, ErrPilotNotQualified) {
+		t.Fatalf("ожидалась ErrPilotNotQualified, получено: %v", err)
+	}
+
+	if !strings.Contains(err.Error(), "ICAO 3") ||
+		!strings.Contains(err.Error(), "ICAO не ниже 4") ||
+		!strings.Contains(err.Error(), "TEST-700") ||
+		!strings.Contains(err.Error(), "Сидоров Алексей Сергеевич") {
+
+		t.Fatalf("некорректное сообщение об уровне английского: %v", err)
 	}
 
 	// Проверяем положительный сценарий: пилот №1 имеет Level 4.
@@ -491,9 +499,13 @@ func TestPilotWithoutAircraftRatingCannotBeAssigned(t *testing.T) {
 	}
 
 	// Уточняем, что ошибка связана именно с допуском.
-	if !strings.Contains(err.Error(), "отсутствует допуск") {
+	if !strings.Contains(err.Error(), "не имеет квалификационного допуска") ||
+		!strings.Contains(err.Error(), "Boeing 737") ||
+		!strings.Contains(err.Error(), "SU-205") ||
+		!strings.Contains(err.Error(), "Смирнов Андрей Викторович") {
+
 		t.Fatalf(
-			"ожидалась ошибка отсутствия допуска к самолёту, получено: %v",
+			"некорректное сообщение об отсутствии квалификационного допуска: %v",
 			err,
 		)
 	}
@@ -536,9 +548,15 @@ func TestPilotWithExpiredMedicalCannotBeAssigned(t *testing.T) {
 	}
 
 	// Проверяем, что отказ связан с медицинским заключением.
-	if !strings.Contains(err.Error(), "срок медицинского заключения истёк") {
+	if !strings.Contains(err.Error(), "медицинского заключения") ||
+		!strings.Contains(err.Error(), "истёк") ||
+		!strings.Contains(err.Error(), "01.10.2026") ||
+		!strings.Contains(err.Error(), "16.11.2026") ||
+		!strings.Contains(err.Error(), "SU-205") ||
+		!strings.Contains(err.Error(), "Сидоров Алексей Сергеевич") {
+
 		t.Fatalf(
-			"ожидалась ошибка истечения медицинского заключения, получено: %v",
+			"некорректное сообщение об истечении медицинского заключения: %v",
 			err,
 		)
 	}

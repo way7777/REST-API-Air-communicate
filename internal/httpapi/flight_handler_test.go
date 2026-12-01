@@ -323,10 +323,35 @@ func TestCreateFlightWithInvalidJSONHTTP(t *testing.T) {
 	}
 
 	// Проверяем сообщение об ошибке.
-	if !strings.Contains(recorder.Body.String(), "Некорректный JSON") {
+
+	// Проверяем формат ответа.
+	contentType := recorder.Header().Get("Content-Type")
+
+	if !strings.HasPrefix(contentType, "application/json") {
 		t.Fatalf(
-			"ожидалось сообщение о некорректном JSON, получено: %s",
-			recorder.Body.String(),
+			"ожидался Content-Type application/json, получено: %s",
+			contentType,
+		)
+	}
+
+	// Декодируем JSON-ответ об ошибке.
+	var response ErrorResponse
+
+	if err := json.Unmarshal(
+		recorder.Body.Bytes(),
+		&response,
+	); err != nil {
+		t.Fatalf("не удалось декодировать JSON-ошибку: %v", err)
+	}
+
+	// Проверяем сообщение об ошибке.
+	if !strings.Contains(
+		response.Message,
+		"незавершённый JSON",
+	) {
+		t.Fatalf(
+			"ожидалось сообщение о незавершённом JSON, получено: %s",
+			response.Message,
 		)
 	}
 

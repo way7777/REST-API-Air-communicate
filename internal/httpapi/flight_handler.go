@@ -43,14 +43,14 @@ func (h *FlightHandler) GetFlightByID(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.Atoi(r.PathValue("id"))
 
 	if err != nil || id <= 0 {
-		http.Error(w, "Некорректный ID рейса", http.StatusBadRequest)
+		writeError(w, http.StatusBadRequest, invalidIDMessage("рейса", r.PathValue("id")))
 		return
 	}
 
 	selectedFlight, found := h.service.GetByID(id)
 
 	if !found {
-		http.Error(w, "Рейс не найден", http.StatusNotFound)
+		writeError(w, http.StatusNotFound, "Авиарейс с идентификатором "+strconv.Itoa(id)+" не найден.")
 		return
 	}
 
@@ -64,13 +64,13 @@ func (h *FlightHandler) CreateFlight(w http.ResponseWriter, r *http.Request) {
 	var request flight.CreateFlightRequest
 
 	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
-		http.Error(w, "Некорректный JSON", http.StatusBadRequest)
+		writeJSONDecodeError(w, err)
 		return
 	}
 
 	newFlight, err := mapper.ToFlightModel(request)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
@@ -78,11 +78,11 @@ func (h *FlightHandler) CreateFlight(w http.ResponseWriter, r *http.Request) {
 
 	if err != nil {
 		if errors.Is(err, service.ErrFlightAlreadyExists) {
-			http.Error(w, err.Error(), http.StatusConflict)
+			writeError(w, http.StatusConflict, err.Error())
 			return
 		}
 
-		http.Error(w, err.Error(), http.StatusBadRequest)
+		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 
@@ -99,7 +99,7 @@ func (h *FlightHandler) DeleteFlight(w http.ResponseWriter, r *http.Request) {
 	id, err := strconv.Atoi(r.PathValue("id"))
 
 	if err != nil || id <= 0 {
-		http.Error(w, "Некорректный ID рейса", http.StatusBadRequest)
+		writeError(w, http.StatusBadRequest, invalidIDMessage("рейса", r.PathValue("id")))
 		return
 	}
 
@@ -108,13 +108,13 @@ func (h *FlightHandler) DeleteFlight(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		switch {
 		case errors.Is(err, service.ErrFlightNotFound):
-			http.Error(w, err.Error(), http.StatusNotFound)
+			writeError(w, http.StatusNotFound, err.Error())
 
 		case errors.Is(err, service.ErrFlightHasActiveAssignments):
-			http.Error(w, err.Error(), http.StatusConflict)
+			writeError(w, http.StatusConflict, err.Error())
 
 		default:
-			http.Error(w, "Внутренняя ошибка сервера", http.StatusInternalServerError)
+			writeError(w, http.StatusInternalServerError, "Не удалось выполнить операцию из-за внутренней ошибки сервера. Повторите запрос позже.")
 		}
 		return
 	}
@@ -129,11 +129,7 @@ func (h *FlightHandler) CancelFlight(
 	id, err := strconv.Atoi(r.PathValue("id"))
 
 	if err != nil || id <= 0 {
-		http.Error(
-			w,
-			"Некорректный ID рейса",
-			http.StatusBadRequest,
-		)
+		writeError(w, http.StatusBadRequest, invalidIDMessage("рейса", r.PathValue("id")))
 		return
 	}
 
@@ -142,17 +138,13 @@ func (h *FlightHandler) CancelFlight(
 	if err != nil {
 		switch {
 		case errors.Is(err, service.ErrFlightNotFound):
-			http.Error(w, err.Error(), http.StatusNotFound)
+			writeError(w, http.StatusNotFound, err.Error())
 
 		case errors.Is(err, service.ErrFlightCannotBeCancelled):
-			http.Error(w, err.Error(), http.StatusConflict)
+			writeError(w, http.StatusConflict, err.Error())
 
 		default:
-			http.Error(
-				w,
-				"Внутренняя ошибка сервера",
-				http.StatusInternalServerError,
-			)
+			writeError(w, http.StatusInternalServerError, "Не удалось выполнить операцию из-за внутренней ошибки сервера. Повторите запрос позже.")
 		}
 
 		return

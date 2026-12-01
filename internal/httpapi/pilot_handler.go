@@ -31,22 +31,14 @@ func (h *PilotHandler) GetPilotByID(
 	id, err := strconv.Atoi(r.PathValue("id"))
 
 	if err != nil || id <= 0 {
-		http.Error(
-			w,
-			"Некорректный ID пилота",
-			http.StatusBadRequest,
-		)
+		writeError(w, http.StatusBadRequest, invalidIDMessage("пилота", r.PathValue("id")))
 		return
 	}
 
 	selectedPilot, found := h.service.GetByID(id)
 
 	if !found {
-		http.Error(
-			w,
-			"Пилот не найден",
-			http.StatusNotFound,
-		)
+		writeError(w, http.StatusNotFound, "Пилот с идентификатором "+strconv.Itoa(id)+" не найден.")
 		return
 	}
 
@@ -65,11 +57,7 @@ func (h *PilotHandler) DeletePilot(
 	id, err := strconv.Atoi(r.PathValue("id"))
 
 	if err != nil || id <= 0 {
-		http.Error(
-			w,
-			"Некорректный ID пилота",
-			http.StatusBadRequest,
-		)
+		writeError(w, http.StatusBadRequest, invalidIDMessage("пилота", r.PathValue("id")))
 		return
 	}
 
@@ -81,17 +69,13 @@ func (h *PilotHandler) DeletePilot(
 	if err != nil {
 		switch {
 		case errors.Is(err, service.ErrPilotNotFound):
-			http.Error(w, err.Error(), http.StatusNotFound)
+			writeError(w, http.StatusNotFound, err.Error())
 
 		case errors.Is(err, service.ErrPilotHasActiveAssignments):
-			http.Error(w, err.Error(), http.StatusConflict)
+			writeError(w, http.StatusConflict, err.Error())
 
 		default:
-			http.Error(
-				w,
-				"Внутренняя ошибка сервера",
-				http.StatusInternalServerError,
-			)
+			writeError(w, http.StatusInternalServerError, "Не удалось выполнить операцию из-за внутренней ошибки сервера. Повторите запрос позже.")
 		}
 
 		return

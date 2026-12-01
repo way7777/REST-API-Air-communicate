@@ -25,17 +25,17 @@ servers:
     description: Локальный сервер разработки
 
 tags:
-  - name: Flights
-    description: Управление авиарейсами
-  - name: Crew
-    description: Управление назначениями экипажа
-  - name: Pilots
-    description: Управление пилотами, квалификацией и расписанием
+  - name: Управление авиарейсами
+    description: Создание, получение, удаление и отмена авиарейсов
+  - name: Управление экипажами
+    description: Формирование экипажей и управление назначениями пилотов
+  - name: Управление пилотами
+    description: Квалификация, сведения и расписание пилотов
 
 paths:
   /api/flights:
     get:
-      tags: [Flights]
+      tags: [Управление авиарейсами]
       summary: Получить список авиарейсов
       operationId: getFlights
       parameters:
@@ -59,7 +59,7 @@ paths:
           $ref: '#/components/responses/MethodNotAllowed'
 
     post:
-      tags: [Flights]
+      tags: [Управление авиарейсами]
       summary: Создать авиарейс
       operationId: createFlight
       requestBody:
@@ -84,22 +84,22 @@ paths:
         '400':
           description: Некорректный JSON или параметры рейса
           content:
-            text/plain:
+            application/json:
               schema:
-                type: string
+                $ref: '#/components/schemas/ErrorResponse'
         '409':
           description: Рейс с таким номером и временем вылета уже существует
           content:
-            text/plain:
+            application/json:
               schema:
-                type: string
+                $ref: '#/components/schemas/ErrorResponse'
 
   /api/flights/{id}:
     parameters:
       - $ref: '#/components/parameters/FlightId'
 
     get:
-      tags: [Flights]
+      tags: [Управление авиарейсами]
       summary: Получить авиарейс по ID
       operationId: getFlightById
       responses:
@@ -117,7 +117,7 @@ paths:
           $ref: '#/components/responses/MethodNotAllowed'
 
     delete:
-      tags: [Flights]
+      tags: [Управление авиарейсами]
       summary: Удалить авиарейс
       operationId: deleteFlight
       description: |
@@ -133,9 +133,9 @@ paths:
         '409':
           description: На рейс имеются активные назначения
           content:
-            text/plain:
+            application/json:
               schema:
-                type: string
+                $ref: '#/components/schemas/ErrorResponse'
         '500':
           $ref: '#/components/responses/InternalError'
 
@@ -144,7 +144,7 @@ paths:
       - $ref: '#/components/parameters/FlightId'
 
     patch:
-      tags: [Flights]
+      tags: [Управление авиарейсами]
       summary: Отменить авиарейс
       operationId: cancelFlight
       description: |
@@ -167,9 +167,9 @@ paths:
         '409':
           description: Рейс не подлежит отмене
           content:
-            text/plain:
+            application/json:
               schema:
-                type: string
+                $ref: '#/components/schemas/ErrorResponse'
         '500':
           $ref: '#/components/responses/InternalError'
 
@@ -178,7 +178,7 @@ paths:
       - $ref: '#/components/parameters/FlightId'
 
     get:
-      tags: [Crew]
+      tags: [Управление экипажами]
       summary: Получить состав и готовность экипажа
       operationId: getFlightCrew
       description: |
@@ -202,7 +202,7 @@ paths:
           $ref: '#/components/responses/InternalError'
 
     post:
-      tags: [Crew]
+      tags: [Управление экипажами]
       summary: Назначить пилота на авиарейс
       operationId: createCrewAssignment
       description: |
@@ -238,15 +238,15 @@ paths:
         '409':
           description: Конфликт назначения или расписания
           content:
-            text/plain:
+            application/json:
               schema:
-                type: string
+                $ref: '#/components/schemas/ErrorResponse'
         '422':
           description: Пилот не соответствует требованиям
           content:
-            text/plain:
+            application/json:
               schema:
-                type: string
+                $ref: '#/components/schemas/ErrorResponse'
         '500':
           $ref: '#/components/responses/InternalError'
 
@@ -261,7 +261,7 @@ paths:
           minimum: 1
 
     patch:
-      tags: [Crew]
+      tags: [Управление экипажами]
       summary: Изменить роль пилота
       operationId: updateCrewAssignmentRole
       description: |
@@ -293,20 +293,20 @@ paths:
         '409':
           description: Конфликт изменения роли
           content:
-            text/plain:
+            application/json:
               schema:
-                type: string
+                $ref: '#/components/schemas/ErrorResponse'
         '422':
           description: Недостаточная квалификация пилота
           content:
-            text/plain:
+            application/json:
               schema:
-                type: string
+                $ref: '#/components/schemas/ErrorResponse'
         '500':
           $ref: '#/components/responses/InternalError'
 
     delete:
-      tags: [Crew]
+      tags: [Управление экипажами]
       summary: Удалить назначение пилота
       operationId: deleteCrewAssignment
       responses:
@@ -330,7 +330,7 @@ paths:
           minimum: 1
 
     patch:
-      tags: [Crew]
+      tags: [Управление экипажами]
       summary: Заменить пилота в экипаже
       operationId: replacePilot
       description: |
@@ -361,15 +361,15 @@ paths:
         '409':
           description: Конфликт назначения или расписания
           content:
-            text/plain:
+            application/json:
               schema:
-                type: string
+                $ref: '#/components/schemas/ErrorResponse'
         '422':
           description: Нарушение квалификационных требований или некорректное расписание
           content:
-            text/plain:
+            application/json:
               schema:
-                type: string
+                $ref: '#/components/schemas/ErrorResponse'
         '500':
           $ref: '#/components/responses/InternalError'
 
@@ -384,7 +384,7 @@ paths:
           minimum: 1
 
     get:
-      tags: [Pilots]
+      tags: [Управление пилотами]
       summary: Получить квалификационные сведения пилота
       operationId: getPilotById
       description: |
@@ -404,7 +404,7 @@ paths:
           $ref: '#/components/responses/NotFound'
 
     delete:
-      tags: [Pilots]
+      tags: [Управление пилотами]
       summary: Удалить пилота
       operationId: deletePilot
       description: |
@@ -420,9 +420,9 @@ paths:
         '409':
           description: У пилота имеются активные назначения
           content:
-            text/plain:
+            application/json:
               schema:
-                type: string
+                $ref: '#/components/schemas/ErrorResponse'
         '500':
           $ref: '#/components/responses/InternalError'
 
@@ -437,7 +437,7 @@ paths:
           minimum: 1
 
     get:
-      tags: [Pilots]
+      tags: [Управление пилотами]
       summary: Получить рейсы назначенного пилота
       operationId: getPilotFlights
       responses:
@@ -468,6 +468,15 @@ components:
         minimum: 1
 
   schemas:
+    ErrorResponse:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+          description: Подробная причина отказа
+          example: Авиарейс с идентификатором 999 не найден.
+
     CreateFlightRequest:
       type: object
       required:
@@ -733,16 +742,16 @@ components:
     BadRequest:
       description: Некорректный запрос или идентификатор
       content:
-        text/plain:
+        application/json:
           schema:
-            type: string
+            $ref: '#/components/schemas/ErrorResponse'
 
     NotFound:
       description: Запрошенный ресурс не найден
       content:
-        text/plain:
+        application/json:
           schema:
-            type: string
+            $ref: '#/components/schemas/ErrorResponse'
 
     MethodNotAllowed:
       description: HTTP-метод не поддерживается
@@ -754,6 +763,6 @@ components:
     InternalError:
       description: Внутренняя ошибка сервера
       content:
-        text/plain:
+        application/json:
           schema:
-            type: string
+            $ref: '#/components/schemas/ErrorResponse'

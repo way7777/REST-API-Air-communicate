@@ -2,7 +2,8 @@ package service
 
 import (
 	"aviamess/internal/model"
-	"errors"
+	"fmt"
+	"strings"
 	"time"
 )
 
@@ -71,25 +72,73 @@ func (s *FlightServiceImpl) GetByID(id int) (model.Flight, bool) {
 	return model.Flight{}, false
 }
 
-func (s *FlightServiceImpl) Create(newFlight model.Flight) (model.Flight, error) {
-	if newFlight.FlightNumber == "" ||
-		newFlight.DepartureAirport == "" ||
-		newFlight.ArrivalAirport == "" ||
-		newFlight.AircraftType == "" ||
-		newFlight.DepartureTime.IsZero() ||
-		newFlight.ArrivalTime.IsZero() {
-		return model.Flight{},
-			errors.New("не все обязательные поля заполнены")
+func (s *FlightServiceImpl) Create(
+	newFlight model.Flight,
+) (model.Flight, error) {
+
+	var missingFields []string
+
+	if newFlight.FlightNumber == "" {
+		missingFields = append(
+			missingFields, "номер рейса (flightNumber)",
+		)
+	}
+
+	if newFlight.DepartureAirport == "" {
+		missingFields = append(
+			missingFields, "аэропорт вылета (departureAirport)",
+		)
+	}
+
+	if newFlight.ArrivalAirport == "" {
+		missingFields = append(
+			missingFields, "аэропорт прибытия (arrivalAirport)",
+		)
+	}
+
+	if newFlight.AircraftType == "" {
+		missingFields = append(
+			missingFields, "тип самолёта (aircraftType)",
+		)
+	}
+
+	if newFlight.DepartureTime.IsZero() {
+		missingFields = append(
+			missingFields, "время вылета (departureTime)",
+		)
+	}
+
+	if newFlight.ArrivalTime.IsZero() {
+		missingFields = append(
+			missingFields, "время прибытия (arrivalTime)",
+		)
+	}
+
+	if len(missingFields) > 0 {
+		return model.Flight{}, fmt.Errorf(
+			"Невозможно создать рейс: не все обязательные поля заполнены. Укажите: %s.",
+			strings.Join(missingFields, ", "),
+		)
 	}
 
 	if newFlight.DepartureAirport == newFlight.ArrivalAirport {
-		return model.Flight{},
-			errors.New("аэропорты вылета и прибытия должны различаться")
+		return model.Flight{}, fmt.Errorf(
+			"Невозможно создать рейс %s: аэропорт вылета %s совпадает с аэропортом прибытия %s. Аэропорты вылета и прибытия должны различаться.",
+			newFlight.FlightNumber,
+			newFlight.DepartureAirport,
+			newFlight.ArrivalAirport,
+		)
 	}
 
 	if !newFlight.ArrivalTime.After(newFlight.DepartureTime) {
-		return model.Flight{},
-			errors.New("время прибытия должно быть позже времени вылета")
+		return model.Flight{}, fmt.Errorf(
+			"Невозможно создать рейс %s из %s в %s: время прибытия должно быть позже времени вылета. Вылет: %s. Прибытие: %s.",
+			newFlight.FlightNumber,
+			newFlight.DepartureAirport,
+			newFlight.ArrivalAirport,
+			formatDateTime(newFlight.DepartureTime),
+			formatDateTime(newFlight.ArrivalTime),
+		)
 	}
 
 	newID := 1
@@ -97,7 +146,12 @@ func (s *FlightServiceImpl) Create(newFlight model.Flight) (model.Flight, error)
 	for _, f := range s.flights {
 		if f.FlightNumber == newFlight.FlightNumber &&
 			f.DepartureTime.Equal(newFlight.DepartureTime) {
-			return model.Flight{}, ErrFlightAlreadyExists
+
+			return model.Flight{}, newContextError(
+				ErrFlightAlreadyExists,
+				"Невозможно создать рейс: рейс %s уже существует. Номер рейса и время вылета должны быть уникальными в совокупности.",
+				describeFlight(f),
+			)
 		}
 
 		if f.ID >= newID {
@@ -124,7 +178,11 @@ func (s *FlightServiceImpl) Delete(
 		}
 
 		if hasActiveAssignments(id) {
-			return ErrFlightHasActiveAssignments
+			return newContextError(
+				ErrFlightHasActiveAssignments,
+				"Невозможно удалить рейс %s: на него имеются активные назначения членов экипажа. Сначала прекратите активные назначения.",
+				describeFlight(f),
+			)
 		}
 
 		s.flights = append(
@@ -135,17 +193,48 @@ func (s *FlightServiceImpl) Delete(
 		return nil
 	}
 
-	return ErrFlightNotFound
+	return newContextError(
+		ErrFlightNotFound,
+		"Авиарейс с идентификатором %d не найден.",
+		id,
+	)
 }
 
-func (s *FlightServiceImpl) Cancel(id int) (model.Flight, error) {
+func (s *FlightServiceImpl) Cancel(
+	id int,
+) (model.Flight, error) {
+
 	for i, f := range s.flights {
 		if f.ID != id {
 			continue
 		}
 
 		if f.Status != "planned" {
-			return model.Flight{}, ErrFlightCannotBeCancelled
+
+			switch f.Status {
+
+			case "cancelled":
+				return model.Flight{}, newContextError(
+					ErrFlightCannotBeCancelled,
+					"Рейс %s уже отменён. Повторная отмена невозможна.",
+					describeFlight(f),
+				)
+
+			case "completed":
+				return model.Flight{}, newContextError(
+					ErrFlightCannotBeCancelled,
+					"Рейс %s уже завершён. Отмена завершённого рейса невозможна.",
+					describeFlight(f),
+				)
+
+			default:
+				return model.Flight{}, newContextError(
+					ErrFlightCannotBeCancelled,
+					"Невозможно отменить рейс %s: текущий статус — %s. Отменить можно только запланированный рейс.",
+					describeFlight(f),
+					flightStatusName(f.Status),
+				)
+			}
 		}
 
 		s.flights[i].Status = "cancelled"
@@ -153,5 +242,9 @@ func (s *FlightServiceImpl) Cancel(id int) (model.Flight, error) {
 		return s.flights[i], nil
 	}
 
-	return model.Flight{}, ErrFlightNotFound
+	return model.Flight{}, newContextError(
+		ErrFlightNotFound,
+		"Авиарейс с идентификатором %d не найден.",
+		id,
+	)
 }

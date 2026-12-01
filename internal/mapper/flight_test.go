@@ -57,13 +57,13 @@ func TestToFlightModelInvalidTime(t *testing.T) {
 			name:      "Некорректное время вылета",
 			departure: "invalid",
 			arrival:   "2026-12-15T12:00:00Z",
-			expected:  "некорректное время вылета",
+			expected:  "Некорректное время вылета",
 		},
 		{
 			name:      "Некорректное время прибытия",
 			departure: "2026-12-15T10:00:00Z",
 			arrival:   "invalid",
-			expected:  "некорректное время прибытия",
+			expected:  "Некорректное время прибытия",
 		},
 	}
 
