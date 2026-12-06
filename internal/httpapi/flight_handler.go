@@ -25,7 +25,11 @@ func NewFlightHandler(flightService service.FlightService, crewService service.C
 func (h *FlightHandler) GetFlights(w http.ResponseWriter, r *http.Request) {
 	status := r.URL.Query().Get("status")
 
-	flights := h.service.GetAll(status)
+	flights, err := h.service.GetAll(status)
+	if err != nil {
+		writeStorageError(w, err)
+		return
+	}
 
 	result := make([]flight.FlightResponse, 0, len(flights))
 
@@ -47,7 +51,11 @@ func (h *FlightHandler) GetFlightByID(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	selectedFlight, found := h.service.GetByID(id)
+	selectedFlight, found, err := h.service.GetByID(id)
+	if err != nil {
+		writeStorageError(w, err)
+		return
+	}
 
 	if !found {
 		writeError(w, http.StatusNotFound, "Авиарейс с идентификатором "+strconv.Itoa(id)+" не найден.")
@@ -77,6 +85,10 @@ func (h *FlightHandler) CreateFlight(w http.ResponseWriter, r *http.Request) {
 	createdFlight, err := h.service.Create(newFlight)
 
 	if err != nil {
+		if errors.Is(err, service.ErrStorage) {
+			writeStorageError(w, err)
+			return
+		}
 		if errors.Is(err, service.ErrFlightAlreadyExists) {
 			writeError(w, http.StatusConflict, err.Error())
 			return

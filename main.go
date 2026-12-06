@@ -2,11 +2,13 @@ package main
 
 import (
 	"aviamess/internal/httpapi"
+	"aviamess/internal/repository"
 	"aviamess/internal/service"
 	_ "embed"
 	"log"
 	"net/http"
 	"os"
+	"sync"
 )
 
 //go:embed docs/openapi.yaml
@@ -42,8 +44,18 @@ const swaggerHTML = `
 `
 
 func main() {
-	flightService := service.NewFlightService()
-	pilotService := service.NewPilotService()
+	dsn := os.Getenv("DB_URL")
+	if dsn == "" {
+		log.Fatal("Задайте DB_URL для подключения к PostgreSQL")
+	}
+	db, err := repository.Open(dsn)
+	if err != nil {
+		log.Fatalf("Не удалось подключиться к PostgreSQL: %v", err)
+	}
+	defer db.Close()
+	log.Println("Подключение к PostgreSQL установлено")
+	flightService := service.NewFlightService(repository.NewFlightRepository(db))
+	pilotService := service.NewPilotService(repository.NewPilotRepository(db))
 
 	var notifier service.CrewNotifier
 
@@ -69,6 +81,7 @@ func main() {
 		flightService,
 		pilotService,
 		notifier,
+		repository.NewCrewRepository(db),
 	)
 
 	flightHandler := httpapi.NewFlightHandler(flightService, crewService)
@@ -119,7 +132,14 @@ func main() {
 
 	log.Println("Сервер запущен на порту 8080")
 
-	err := http.ListenAndServe(":8080", nil)
+	// В одном экземпляре приложения исключаем пересечение проверок и записи.
+	var mu sync.Mutex
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		http.DefaultServeMux.ServeHTTP(w, r)
+	})
+	err = http.ListenAndServe(":8080", handler)
 	if err != nil {
 		log.Fatal(err)
 	}

@@ -13,7 +13,7 @@ import (
 
 func TestGetFlightsHTTP(t *testing.T) {
 	// Создаём сервис с тремя демонстрационными рейсами.
-	flightService := service.NewFlightService()
+	flightService := newTestFlightService()
 
 	// Для GET /api/flights сервис экипажа не используется.
 	handler := NewFlightHandler(flightService, nil)
@@ -87,7 +87,7 @@ func TestGetFlightsWithStatusFilterHTTP(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			flightService := service.NewFlightService()
+			flightService := newTestFlightService()
 			handler := NewFlightHandler(flightService, nil)
 
 			mux := http.NewServeMux()
@@ -161,7 +161,7 @@ func TestGetFlightByIDHTTP(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			flightService := service.NewFlightService()
+			flightService := newTestFlightService()
 			handler := NewFlightHandler(flightService, nil)
 
 			mux := http.NewServeMux()
@@ -211,7 +211,7 @@ func TestGetFlightByIDHTTP(t *testing.T) {
 }
 
 func TestCreateFlightHTTP(t *testing.T) {
-	flightService := service.NewFlightService()
+	flightService := newTestFlightService()
 	handler := NewFlightHandler(flightService, nil)
 
 	mux := http.NewServeMux()
@@ -278,7 +278,7 @@ func TestCreateFlightHTTP(t *testing.T) {
 	}
 
 	// Проверяем сохранение рейса в сервисе.
-	saved, exists := flightService.GetByID(response.ID)
+	saved, exists := mustFound(flightService.GetByID(response.ID))
 
 	if !exists {
 		t.Fatal("созданный рейс не найден в сервисе")
@@ -288,13 +288,13 @@ func TestCreateFlightHTTP(t *testing.T) {
 		t.Fatal("в сервисе сохранился неверный рейс")
 	}
 
-	if len(flightService.GetAll("")) != 4 {
+	if len(mustValue(flightService.GetAll(""))) != 4 {
 		t.Fatal("после создания ожидалось 4 рейса")
 	}
 }
 
 func TestCreateFlightWithInvalidJSONHTTP(t *testing.T) {
-	flightService := service.NewFlightService()
+	flightService := newTestFlightService()
 	handler := NewFlightHandler(flightService, nil)
 
 	mux := http.NewServeMux()
@@ -356,13 +356,13 @@ func TestCreateFlightWithInvalidJSONHTTP(t *testing.T) {
 	}
 
 	// Рейс не должен добавиться в сервис.
-	if len(flightService.GetAll("")) != 3 {
+	if len(mustValue(flightService.GetAll(""))) != 3 {
 		t.Fatal("после некорректного JSON количество рейсов изменилось")
 	}
 }
 
 func TestCreateDuplicateFlightHTTP(t *testing.T) {
-	flightService := service.NewFlightService()
+	flightService := newTestFlightService()
 	handler := NewFlightHandler(flightService, nil)
 
 	mux := http.NewServeMux()
@@ -399,7 +399,7 @@ func TestCreateDuplicateFlightHTTP(t *testing.T) {
 	}
 
 	// Проверяем, что дубликат не сохранился.
-	flights := flightService.GetAll("")
+	flights := mustValue(flightService.GetAll(""))
 
 	if len(flights) != 3 {
 		t.Fatalf(
@@ -411,11 +411,11 @@ func TestCreateDuplicateFlightHTTP(t *testing.T) {
 
 func TestDeleteFlightHTTP(t *testing.T) {
 	// Создаём сервисы с начальными данными.
-	flightService := service.NewFlightService()
-	pilotService := service.NewPilotService()
+	flightService := newTestFlightService()
+	pilotService := newTestPilotService()
 	notifier := service.NewLogCrewNotifier()
 
-	crewService := service.NewCrewService(
+	crewService := newTestCrewService(
 		flightService,
 		pilotService,
 		notifier,
@@ -455,26 +455,26 @@ func TestDeleteFlightHTTP(t *testing.T) {
 	}
 
 	// Убеждаемся, что рейс действительно удалён.
-	_, exists := flightService.GetByID(1)
+	_, exists := mustFound(flightService.GetByID(1))
 	if exists {
 		t.Fatal("рейс остался в системе после удаления")
 	}
 
 	// Остальные два рейса должны сохраниться.
-	if len(flightService.GetAll("")) != 2 {
+	if len(mustValue(flightService.GetAll(""))) != 2 {
 		t.Fatal("после удаления ожидалось 2 рейса")
 	}
 }
 
 func TestDeleteFlightWithActiveCrewHTTP(t *testing.T) {
-	flightService := service.NewFlightService()
-	pilotService := service.NewPilotService()
+	flightService := newTestFlightService()
+	pilotService := newTestPilotService()
 
 	// Используем тестовый журнал уведомлений.
 	// Настоящие письма отправляться не будут.
 	notifier := service.NewLogCrewNotifier()
 
-	crewService := service.NewCrewService(
+	crewService := newTestCrewService(
 		flightService,
 		pilotService,
 		notifier,
@@ -511,13 +511,13 @@ func TestDeleteFlightWithActiveCrewHTTP(t *testing.T) {
 	}
 
 	// Рейс должен остаться в системе.
-	_, exists := flightService.GetByID(1)
+	_, exists := mustFound(flightService.GetByID(1))
 	if !exists {
 		t.Fatal("рейс удалён, несмотря на активный экипаж")
 	}
 
 	// Назначение тоже должно сохраниться.
-	if !crewService.HasActiveAssignments(1) {
+	if !mustValue(crewService.HasActiveAssignments(1)) {
 		t.Fatal("активное назначение исчезло после отказа в удалении")
 	}
 }
@@ -542,11 +542,11 @@ func TestDeleteFlightWithInvalidIDHTTP(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			flightService := service.NewFlightService()
-			pilotService := service.NewPilotService()
+			flightService := newTestFlightService()
+			pilotService := newTestPilotService()
 			notifier := service.NewLogCrewNotifier()
 
-			crewService := service.NewCrewService(
+			crewService := newTestCrewService(
 				flightService,
 				pilotService,
 				notifier,
@@ -579,7 +579,7 @@ func TestDeleteFlightWithInvalidIDHTTP(t *testing.T) {
 			}
 
 			// При ошибке исходные рейсы должны сохраниться.
-			if len(flightService.GetAll("")) != 3 {
+			if len(mustValue(flightService.GetAll(""))) != 3 {
 				t.Fatal("список рейсов изменился после неудачного удаления")
 			}
 		})
@@ -587,7 +587,7 @@ func TestDeleteFlightWithInvalidIDHTTP(t *testing.T) {
 }
 
 func TestCreateFlightLocationHTTP(t *testing.T) {
-	flightService := service.NewFlightService()
+	flightService := newTestFlightService()
 	handler := NewFlightHandler(flightService, nil)
 
 	mux := http.NewServeMux()

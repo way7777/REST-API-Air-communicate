@@ -229,7 +229,10 @@ func (n *EmailCrewNotifier) recipient(
 	}
 
 	// Персональный режим.
-	pilot, found := n.pilotService.GetByID(pilotID)
+	pilot, found, err := n.pilotService.GetByID(pilotID)
+	if err != nil {
+		return "", err
+	}
 
 	if !found {
 		return "", ErrPilotNotFound

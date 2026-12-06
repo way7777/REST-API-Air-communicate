@@ -8,6 +8,7 @@ import (
 )
 
 var (
+	ErrStorage             = errors.New("ошибка хранилища")
 	ErrFlightAlreadyExists = errors.New("такой рейс уже существует")
 	ErrFlightNotFound      = errors.New("рейс не найден")
 	ErrPilotNotFound       = errors.New("пилот не найден")
@@ -116,4 +117,17 @@ func flightStatusName(status string) string {
 	default:
 		return status
 	}
+}
+
+// storageError сохраняет техническую причину для журнала, не для HTTP-ответа.
+func storageError(err error) error {
+	if err == nil {
+		return nil
+	}
+	return fmt.Errorf("%w: %v", ErrStorage, err)
+}
+
+func uniqueViolation(err error) bool {
+	var pg interface{ SQLState() string }
+	return errors.As(err, &pg) && pg.SQLState() == "23505"
 }
