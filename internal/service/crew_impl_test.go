@@ -2,6 +2,7 @@ package service
 
 import (
 	"aviamess/internal/model"
+	"aviamess/internal/repository/memory"
 	"errors"
 	"reflect"
 	"strings"
@@ -10,10 +11,10 @@ import (
 )
 
 func TestInternationalFlightRequiresEnglishLevel4(t *testing.T) {
-	flightService := NewFlightService()
-	pilotService := NewPilotService()
+	flightService := newTestFlightService()
+	pilotService := newTestPilotService()
 	notifier := NewLogCrewNotifier()
-	crewService := NewCrewService(flightService, pilotService, notifier)
+	crewService := newTestCrewService(flightService, pilotService, notifier)
 
 	// Создаём международный рейс.
 	flight, err := flightService.Create(model.Flight{
@@ -81,12 +82,12 @@ func (n *TestCrewNotifier) AssignmentDeleted(a model.CrewAssignment) error {
 }
 
 func TestAssignmentCreatedNotification(t *testing.T) {
-	flightService := NewFlightService()
-	pilotService := NewPilotService()
+	flightService := newTestFlightService()
+	pilotService := newTestPilotService()
 
 	notifier := &TestCrewNotifier{}
 
-	crewService := NewCrewService(
+	crewService := newTestCrewService(
 		flightService,
 		pilotService,
 		notifier,
@@ -107,11 +108,11 @@ func TestAssignmentCreatedNotification(t *testing.T) {
 }
 
 func TestCreateAssignmentWithNonExistentFlight(t *testing.T) {
-	flightService := NewFlightService()
-	pilotService := NewPilotService()
+	flightService := newTestFlightService()
+	pilotService := newTestPilotService()
 	notifier := &TestCrewNotifier{}
 
-	crewService := NewCrewService(
+	crewService := newTestCrewService(
 		flightService,
 		pilotService,
 		notifier,
@@ -137,17 +138,17 @@ func TestCreateAssignmentWithNonExistentFlight(t *testing.T) {
 	}
 
 	// Никаких активных назначений для несуществующего рейса.
-	if crewService.HasActiveAssignments(999) {
+	if mustValue(crewService.HasActiveAssignments(999)) {
 		t.Fatal("обнаружено назначение на несуществующий рейс")
 	}
 }
 
 func TestCreateAssignmentWithNonExistentPilot(t *testing.T) {
-	flightService := NewFlightService()
-	pilotService := NewPilotService()
+	flightService := newTestFlightService()
+	pilotService := newTestPilotService()
 	notifier := &TestCrewNotifier{}
 
-	crewService := NewCrewService(
+	crewService := newTestCrewService(
 		flightService,
 		pilotService,
 		notifier,
@@ -173,17 +174,17 @@ func TestCreateAssignmentWithNonExistentPilot(t *testing.T) {
 	}
 
 	// У рейса не должно появиться активных назначений.
-	if crewService.HasActiveAssignments(1) {
+	if mustValue(crewService.HasActiveAssignments(1)) {
 		t.Fatal("создано назначение для несуществующего пилота")
 	}
 }
 
 func TestDuplicatePilotAssignment(t *testing.T) {
-	flightService := NewFlightService()
-	pilotService := NewPilotService()
+	flightService := newTestFlightService()
+	pilotService := newTestPilotService()
 	notifier := &TestCrewNotifier{}
 
-	crewService := NewCrewService(
+	crewService := newTestCrewService(
 		flightService,
 		pilotService,
 		notifier,
@@ -214,20 +215,20 @@ func TestDuplicatePilotAssignment(t *testing.T) {
 	}
 
 	// Убеждаемся, что повторное назначение не сохранилось.
-	if len(crewService.assignments) != 1 {
+	if len(crewService.repo.(*memory.CrewRepository).Assignments) != 1 {
 		t.Fatalf(
 			"ожидалось 1 назначение, получено: %d",
-			len(crewService.assignments),
+			len(crewService.repo.(*memory.CrewRepository).Assignments),
 		)
 	}
 }
 
 func TestDuplicateCaptainRole(t *testing.T) {
-	flightService := NewFlightService()
-	pilotService := NewPilotService()
+	flightService := newTestFlightService()
+	pilotService := newTestPilotService()
 	notifier := &TestCrewNotifier{}
 
-	crewService := NewCrewService(
+	crewService := newTestCrewService(
 		flightService,
 		pilotService,
 		notifier,
@@ -250,10 +251,10 @@ func TestDuplicateCaptainRole(t *testing.T) {
 	}
 
 	// Должно остаться только одно назначение.
-	if len(crewService.assignments) != 1 {
+	if len(crewService.repo.(*memory.CrewRepository).Assignments) != 1 {
 		t.Fatalf(
 			"ожидалось 1 назначение, получено: %d",
-			len(crewService.assignments),
+			len(crewService.repo.(*memory.CrewRepository).Assignments),
 		)
 	}
 
@@ -267,11 +268,11 @@ func TestDuplicateCaptainRole(t *testing.T) {
 }
 
 func TestPilotCannotBeAssignedToOverlappingFlights(t *testing.T) {
-	flightService := NewFlightService()
-	pilotService := NewPilotService()
+	flightService := newTestFlightService()
+	pilotService := newTestPilotService()
 	notifier := &TestCrewNotifier{}
 
-	crewService := NewCrewService(
+	crewService := newTestCrewService(
 		flightService,
 		pilotService,
 		notifier,
@@ -314,10 +315,10 @@ func TestPilotCannotBeAssignedToOverlappingFlights(t *testing.T) {
 	}
 
 	// Должно остаться только первое назначение.
-	if len(crewService.assignments) != 1 {
+	if len(crewService.repo.(*memory.CrewRepository).Assignments) != 1 {
 		t.Fatalf(
 			"ожидалось 1 назначение, получено: %d",
-			len(crewService.assignments),
+			len(crewService.repo.(*memory.CrewRepository).Assignments),
 		)
 	}
 
@@ -331,11 +332,11 @@ func TestPilotCannotBeAssignedToOverlappingFlights(t *testing.T) {
 }
 
 func TestPilotCanBeAssignedToNonOverlappingFlights(t *testing.T) {
-	flightService := NewFlightService()
-	pilotService := NewPilotService()
+	flightService := newTestFlightService()
+	pilotService := newTestPilotService()
 	notifier := &TestCrewNotifier{}
 
-	crewService := NewCrewService(
+	crewService := newTestCrewService(
 		flightService,
 		pilotService,
 		notifier,
@@ -378,10 +379,10 @@ func TestPilotCanBeAssignedToNonOverlappingFlights(t *testing.T) {
 	}
 
 	// Оба назначения должны сохраниться.
-	if len(crewService.assignments) != 2 {
+	if len(crewService.repo.(*memory.CrewRepository).Assignments) != 2 {
 		t.Fatalf(
 			"ожидалось 2 назначения, получено: %d",
-			len(crewService.assignments),
+			len(crewService.repo.(*memory.CrewRepository).Assignments),
 		)
 	}
 
@@ -395,11 +396,11 @@ func TestPilotCanBeAssignedToNonOverlappingFlights(t *testing.T) {
 }
 
 func TestPilotWithoutATPLCannotBeCaptain(t *testing.T) {
-	flightService := NewFlightService()
-	pilotService := NewPilotService()
+	flightService := newTestFlightService()
+	pilotService := newTestPilotService()
 	notifier := &TestCrewNotifier{}
 
-	crewService := NewCrewService(
+	crewService := newTestCrewService(
 		flightService,
 		pilotService,
 		notifier,
@@ -416,7 +417,7 @@ func TestPilotWithoutATPLCannotBeCaptain(t *testing.T) {
 	}
 
 	// Назначение не должно создаваться.
-	if crewService.HasActiveAssignments(1) {
+	if mustValue(crewService.HasActiveAssignments(1)) {
 		t.Fatal("пилот без ATPL был назначен капитаном")
 	}
 
@@ -430,11 +431,11 @@ func TestPilotWithoutATPLCannotBeCaptain(t *testing.T) {
 }
 
 func TestPilotWithCPLCanBeFirstOfficer(t *testing.T) {
-	flightService := NewFlightService()
-	pilotService := NewPilotService()
+	flightService := newTestFlightService()
+	pilotService := newTestPilotService()
 	notifier := &TestCrewNotifier{}
 
-	crewService := NewCrewService(
+	crewService := newTestCrewService(
 		flightService,
 		pilotService,
 		notifier,
@@ -463,7 +464,7 @@ func TestPilotWithCPLCanBeFirstOfficer(t *testing.T) {
 	}
 
 	// Проверяем сохранение назначения.
-	if !crewService.HasActiveAssignments(1) {
+	if !mustValue(crewService.HasActiveAssignments(1)) {
 		t.Fatal("активное назначение не найдено")
 	}
 
@@ -477,11 +478,11 @@ func TestPilotWithCPLCanBeFirstOfficer(t *testing.T) {
 }
 
 func TestPilotWithoutAircraftRatingCannotBeAssigned(t *testing.T) {
-	flightService := NewFlightService()
-	pilotService := NewPilotService()
+	flightService := newTestFlightService()
+	pilotService := newTestPilotService()
 	notifier := &TestCrewNotifier{}
 
-	crewService := NewCrewService(
+	crewService := newTestCrewService(
 		flightService,
 		pilotService,
 		notifier,
@@ -512,7 +513,7 @@ func TestPilotWithoutAircraftRatingCannotBeAssigned(t *testing.T) {
 	}
 
 	// Назначение не должно создаваться.
-	if crewService.HasActiveAssignments(2) {
+	if mustValue(crewService.HasActiveAssignments(2)) {
 		t.Fatal("пилот без допуска был назначен на рейс")
 	}
 
@@ -526,11 +527,11 @@ func TestPilotWithoutAircraftRatingCannotBeAssigned(t *testing.T) {
 }
 
 func TestPilotWithExpiredMedicalCannotBeAssigned(t *testing.T) {
-	flightService := NewFlightService()
-	pilotService := NewPilotService()
+	flightService := newTestFlightService()
+	pilotService := newTestPilotService()
 	notifier := &TestCrewNotifier{}
 
-	crewService := NewCrewService(
+	crewService := newTestCrewService(
 		flightService,
 		pilotService,
 		notifier,
@@ -563,7 +564,7 @@ func TestPilotWithExpiredMedicalCannotBeAssigned(t *testing.T) {
 	}
 
 	// Назначение не должно сохраняться.
-	if crewService.HasActiveAssignments(2) {
+	if mustValue(crewService.HasActiveAssignments(2)) {
 		t.Fatal("пилот с истёкшим медицинским заключением был назначен")
 	}
 
@@ -577,11 +578,11 @@ func TestPilotWithExpiredMedicalCannotBeAssigned(t *testing.T) {
 }
 
 func TestCannotAssignPilotToCancelledFlight(t *testing.T) {
-	flightService := NewFlightService()
-	pilotService := NewPilotService()
+	flightService := newTestFlightService()
+	pilotService := newTestPilotService()
 	notifier := &TestCrewNotifier{}
 
-	crewService := NewCrewService(
+	crewService := newTestCrewService(
 		flightService,
 		pilotService,
 		notifier,
@@ -608,7 +609,7 @@ func TestCannotAssignPilotToCancelledFlight(t *testing.T) {
 	}
 
 	// Назначение не должно сохраняться.
-	if crewService.HasActiveAssignments(3) {
+	if mustValue(crewService.HasActiveAssignments(3)) {
 		t.Fatal("пилот был назначен на отменённый рейс")
 	}
 
@@ -622,11 +623,11 @@ func TestCannotAssignPilotToCancelledFlight(t *testing.T) {
 }
 
 func TestCreateAssignmentWithInvalidRole(t *testing.T) {
-	flightService := NewFlightService()
-	pilotService := NewPilotService()
+	flightService := newTestFlightService()
+	pilotService := newTestPilotService()
 	notifier := &TestCrewNotifier{}
 
-	crewService := NewCrewService(
+	crewService := newTestCrewService(
 		flightService,
 		pilotService,
 		notifier,
@@ -644,10 +645,10 @@ func TestCreateAssignmentWithInvalidRole(t *testing.T) {
 	}
 
 	// Проверяем, что назначение не было создано.
-	if len(crewService.assignments) != 0 {
+	if len(crewService.repo.(*memory.CrewRepository).Assignments) != 0 {
 		t.Fatalf(
 			"ожидалось 0 назначений, получено: %d",
-			len(crewService.assignments),
+			len(crewService.repo.(*memory.CrewRepository).Assignments),
 		)
 	}
 
@@ -661,11 +662,11 @@ func TestCreateAssignmentWithInvalidRole(t *testing.T) {
 }
 
 func TestUpdateAssignmentRoleSuccessfully(t *testing.T) {
-	flightService := NewFlightService()
-	pilotService := NewPilotService()
+	flightService := newTestFlightService()
+	pilotService := newTestPilotService()
 	notifier := &TestCrewNotifier{}
 
-	crewService := NewCrewService(
+	crewService := newTestCrewService(
 		flightService,
 		pilotService,
 		notifier,
@@ -695,29 +696,29 @@ func TestUpdateAssignmentRoleSuccessfully(t *testing.T) {
 	}
 
 	// Проверяем, что изменение сохранилось.
-	if len(crewService.assignments) != 1 {
+	if len(crewService.repo.(*memory.CrewRepository).Assignments) != 1 {
 		t.Fatalf(
 			"ожидалось 1 назначение, получено: %d",
-			len(crewService.assignments),
+			len(crewService.repo.(*memory.CrewRepository).Assignments),
 		)
 	}
 
-	if crewService.assignments[0].Role != "first_officer" {
+	if crewService.repo.(*memory.CrewRepository).Assignments[0].Role != "first_officer" {
 		t.Fatal("изменённая роль не сохранилась")
 	}
 
 	// Назначение должно оставаться активным.
-	if !crewService.HasActiveAssignments(1) {
+	if !mustValue(crewService.HasActiveAssignments(1)) {
 		t.Fatal("назначение перестало быть активным")
 	}
 }
 
 func TestAssignmentUpdatedNotification(t *testing.T) {
-	flightService := NewFlightService()
-	pilotService := NewPilotService()
+	flightService := newTestFlightService()
+	pilotService := newTestPilotService()
 	notifier := &TestCrewNotifier{}
 
-	crewService := NewCrewService(
+	crewService := newTestCrewService(
 		flightService,
 		pilotService,
 		notifier,
@@ -773,11 +774,11 @@ func TestAssignmentUpdatedNotification(t *testing.T) {
 }
 
 func TestDeleteAssignmentSuccessfully(t *testing.T) {
-	flightService := NewFlightService()
-	pilotService := NewPilotService()
+	flightService := newTestFlightService()
+	pilotService := newTestPilotService()
 	notifier := &TestCrewNotifier{}
 
-	crewService := NewCrewService(
+	crewService := newTestCrewService(
 		flightService,
 		pilotService,
 		notifier,
@@ -790,7 +791,7 @@ func TestDeleteAssignmentSuccessfully(t *testing.T) {
 	}
 
 	// Проверяем, что назначение существует.
-	if !crewService.HasActiveAssignments(1) {
+	if !mustValue(crewService.HasActiveAssignments(1)) {
 		t.Fatal("активное назначение не найдено")
 	}
 
@@ -801,14 +802,14 @@ func TestDeleteAssignmentSuccessfully(t *testing.T) {
 	}
 
 	// Проверяем, что назначение удалено.
-	if crewService.HasActiveAssignments(1) {
+	if mustValue(crewService.HasActiveAssignments(1)) {
 		t.Fatal("после удаления осталось активное назначение")
 	}
 
-	if len(crewService.assignments) != 0 {
+	if len(crewService.repo.(*memory.CrewRepository).Assignments) != 0 {
 		t.Fatalf(
 			"ожидалось 0 назначений, получено: %d",
-			len(crewService.assignments),
+			len(crewService.repo.(*memory.CrewRepository).Assignments),
 		)
 	}
 
@@ -837,11 +838,11 @@ func TestDeleteAssignmentSuccessfully(t *testing.T) {
 }
 
 func TestDeleteNonExistentAssignment(t *testing.T) {
-	flightService := NewFlightService()
-	pilotService := NewPilotService()
+	flightService := newTestFlightService()
+	pilotService := newTestPilotService()
 	notifier := &TestCrewNotifier{}
 
-	crewService := NewCrewService(
+	crewService := newTestCrewService(
 		flightService,
 		pilotService,
 		notifier,
@@ -859,10 +860,10 @@ func TestDeleteNonExistentAssignment(t *testing.T) {
 	}
 
 	// Список назначений должен оставаться пустым.
-	if len(crewService.assignments) != 0 {
+	if len(crewService.repo.(*memory.CrewRepository).Assignments) != 0 {
 		t.Fatalf(
 			"ожидалось 0 назначений, получено: %d",
-			len(crewService.assignments),
+			len(crewService.repo.(*memory.CrewRepository).Assignments),
 		)
 	}
 
@@ -880,11 +881,11 @@ func TestDeleteNonExistentAssignment(t *testing.T) {
 }
 
 func TestUpdateAssignmentWithInvalidRole(t *testing.T) {
-	flightService := NewFlightService()
-	pilotService := NewPilotService()
+	flightService := newTestFlightService()
+	pilotService := newTestPilotService()
 	notifier := &TestCrewNotifier{}
 
-	crewService := NewCrewService(
+	crewService := newTestCrewService(
 		flightService,
 		pilotService,
 		notifier,
@@ -910,17 +911,17 @@ func TestUpdateAssignmentWithInvalidRole(t *testing.T) {
 	}
 
 	// Проверяем, что исходная роль сохранилась.
-	if len(crewService.assignments) != 1 {
+	if len(crewService.repo.(*memory.CrewRepository).Assignments) != 1 {
 		t.Fatalf(
 			"ожидалось 1 назначение, получено: %d",
-			len(crewService.assignments),
+			len(crewService.repo.(*memory.CrewRepository).Assignments),
 		)
 	}
 
-	if crewService.assignments[0].Role != "captain" {
+	if crewService.repo.(*memory.CrewRepository).Assignments[0].Role != "captain" {
 		t.Fatalf(
 			"роль изменилась после ошибки: %s",
-			crewService.assignments[0].Role,
+			crewService.repo.(*memory.CrewRepository).Assignments[0].Role,
 		)
 	}
 
@@ -942,11 +943,11 @@ func TestUpdateAssignmentWithInvalidRole(t *testing.T) {
 }
 
 func TestUpdateNonExistentAssignment(t *testing.T) {
-	flightService := NewFlightService()
-	pilotService := NewPilotService()
+	flightService := newTestFlightService()
+	pilotService := newTestPilotService()
 	notifier := &TestCrewNotifier{}
 
-	crewService := NewCrewService(
+	crewService := newTestCrewService(
 		flightService,
 		pilotService,
 		notifier,
@@ -967,10 +968,10 @@ func TestUpdateNonExistentAssignment(t *testing.T) {
 	}
 
 	// Никаких назначений не должно появиться.
-	if len(crewService.assignments) != 0 {
+	if len(crewService.repo.(*memory.CrewRepository).Assignments) != 0 {
 		t.Fatalf(
 			"ожидалось 0 назначений, получено: %d",
-			len(crewService.assignments),
+			len(crewService.repo.(*memory.CrewRepository).Assignments),
 		)
 	}
 
@@ -988,11 +989,11 @@ func TestUpdateNonExistentAssignment(t *testing.T) {
 }
 
 func TestGetPilotFlightsSuccessfully(t *testing.T) {
-	flightService := NewFlightService()
-	pilotService := NewPilotService()
+	flightService := newTestFlightService()
+	pilotService := newTestPilotService()
 	notifier := &TestCrewNotifier{}
 
-	crewService := NewCrewService(
+	crewService := newTestCrewService(
 		flightService,
 		pilotService,
 		notifier,
@@ -1042,11 +1043,11 @@ func TestGetPilotFlightsSuccessfully(t *testing.T) {
 }
 
 func TestGetPilotFlightsWithoutAssignments(t *testing.T) {
-	flightService := NewFlightService()
-	pilotService := NewPilotService()
+	flightService := newTestFlightService()
+	pilotService := newTestPilotService()
 	notifier := &TestCrewNotifier{}
 
-	crewService := NewCrewService(
+	crewService := newTestCrewService(
 		flightService,
 		pilotService,
 		notifier,
@@ -1068,11 +1069,11 @@ func TestGetPilotFlightsWithoutAssignments(t *testing.T) {
 }
 
 func TestGetPilotFlightsWithNonExistentPilot(t *testing.T) {
-	flightService := NewFlightService()
-	pilotService := NewPilotService()
+	flightService := newTestFlightService()
+	pilotService := newTestPilotService()
 	notifier := &TestCrewNotifier{}
 
-	crewService := NewCrewService(
+	crewService := newTestCrewService(
 		flightService,
 		pilotService,
 		notifier,
@@ -1100,11 +1101,11 @@ func TestGetPilotFlightsWithNonExistentPilot(t *testing.T) {
 }
 
 func TestUpdateAssignmentRoleConflict(t *testing.T) {
-	flightService := NewFlightService()
-	pilotService := NewPilotService()
+	flightService := newTestFlightService()
+	pilotService := newTestPilotService()
 	notifier := &TestCrewNotifier{}
 
-	crewService := NewCrewService(
+	crewService := newTestCrewService(
 		flightService,
 		pilotService,
 		notifier,
@@ -1139,14 +1140,14 @@ func TestUpdateAssignmentRoleConflict(t *testing.T) {
 	}
 
 	// Оба назначения должны сохранить первоначальные роли.
-	if len(crewService.assignments) != 2 {
+	if len(crewService.repo.(*memory.CrewRepository).Assignments) != 2 {
 		t.Fatalf(
 			"ожидалось 2 назначения, получено %d",
-			len(crewService.assignments),
+			len(crewService.repo.(*memory.CrewRepository).Assignments),
 		)
 	}
 
-	for _, assignment := range crewService.assignments {
+	for _, assignment := range crewService.repo.(*memory.CrewRepository).Assignments {
 		switch assignment.ID {
 		case captain.ID:
 			if assignment.Role != "captain" {
@@ -1179,11 +1180,11 @@ func TestUpdateAssignmentRoleConflict(t *testing.T) {
 }
 
 func TestUpdateAssignmentRoleWithoutATPL(t *testing.T) {
-	flightService := NewFlightService()
-	pilotService := NewPilotService()
+	flightService := newTestFlightService()
+	pilotService := newTestPilotService()
 	notifier := &TestCrewNotifier{}
 
-	crewService := NewCrewService(
+	crewService := newTestCrewService(
 		flightService,
 		pilotService,
 		notifier,
@@ -1254,11 +1255,11 @@ func (n *FailingCrewNotifier) AssignmentDeleted(
 }
 
 func TestNotificationFailureAfterAssignmentCreation(t *testing.T) {
-	flightService := NewFlightService()
-	pilotService := NewPilotService()
+	flightService := newTestFlightService()
+	pilotService := newTestPilotService()
 	notifier := &FailingCrewNotifier{}
 
-	crewService := NewCrewService(
+	crewService := newTestCrewService(
 		flightService,
 		pilotService,
 		notifier,
@@ -1293,35 +1294,35 @@ func TestNotificationFailureAfterAssignmentCreation(t *testing.T) {
 	}
 
 	// Проверяем сохранение назначения в хранилище.
-	if !crewService.HasActiveAssignments(1) {
+	if !mustValue(crewService.HasActiveAssignments(1)) {
 		t.Fatal("назначение не сохранилось после ошибки уведомления")
 	}
 
-	if len(crewService.assignments) != 1 {
+	if len(crewService.repo.(*memory.CrewRepository).Assignments) != 1 {
 		t.Fatalf(
 			"ожидалось 1 назначение, получено %d",
-			len(crewService.assignments),
+			len(crewService.repo.(*memory.CrewRepository).Assignments),
 		)
 	}
 
 	// Проверяем содержимое сохранённого назначения.
-	if crewService.assignments[0] != assignment {
+	if crewService.repo.(*memory.CrewRepository).Assignments[0] != assignment {
 		t.Fatal("сохранённое назначение отличается от возвращённого")
 	}
 }
 
 func TestCrewReadiness(t *testing.T) {
-	flightService := NewFlightService()
-	pilotService := NewPilotService()
+	flightService := newTestFlightService()
+	pilotService := newTestPilotService()
 	notifier := NewLogCrewNotifier()
 
-	crewService := NewCrewService(
+	crewService := newTestCrewService(
 		flightService,
 		pilotService,
 		notifier,
 	)
 
-	if crewService.IsCrewReady(1) {
+	if mustValue(crewService.IsCrewReady(1)) {
 		t.Fatal("пустой экипаж не должен считаться готовым")
 	}
 
@@ -1333,7 +1334,7 @@ func TestCrewReadiness(t *testing.T) {
 		t.Fatalf("ошибка назначения КВС: %v", err)
 	}
 
-	if crewService.IsCrewReady(1) {
+	if mustValue(crewService.IsCrewReady(1)) {
 		t.Fatal("экипаж без второго пилота не готов")
 	}
 
@@ -1345,7 +1346,7 @@ func TestCrewReadiness(t *testing.T) {
 		t.Fatalf("ошибка назначения второго пилота: %v", err)
 	}
 
-	if !crewService.IsCrewReady(1) {
+	if !mustValue(crewService.IsCrewReady(1)) {
 		t.Fatal("полностью сформированный экипаж должен быть готов")
 	}
 
@@ -1353,20 +1354,20 @@ func TestCrewReadiness(t *testing.T) {
 		t.Fatalf("ошибка удаления назначения: %v", err)
 	}
 
-	if crewService.IsCrewReady(1) {
+	if mustValue(crewService.IsCrewReady(1)) {
 		t.Fatal("после удаления КВС экипаж не должен быть готов")
 	}
 
-	if crewService.IsCrewReady(999) {
+	if mustValue(crewService.IsCrewReady(999)) {
 		t.Fatal("экипаж несуществующего рейса не может быть готов")
 	}
 }
 
 func TestCancelFlightWithActiveCrew(t *testing.T) {
-	flightService := NewFlightService()
-	pilotService := NewPilotService()
+	flightService := newTestFlightService()
+	pilotService := newTestPilotService()
 
-	crewService := NewCrewService(
+	crewService := newTestCrewService(
 		flightService,
 		pilotService,
 		NewLogCrewNotifier(),
@@ -1382,7 +1383,7 @@ func TestCancelFlightWithActiveCrew(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if !crewService.IsCrewReady(1) {
+	if !mustValue(crewService.IsCrewReady(1)) {
 		t.Fatal("экипаж должен быть готов до отмены")
 	}
 
@@ -1395,24 +1396,24 @@ func TestCancelFlightWithActiveCrew(t *testing.T) {
 		t.Fatal("рейс должен иметь статус cancelled")
 	}
 
-	storedFlight, found := flightService.GetByID(1)
+	storedFlight, found := mustFound(flightService.GetByID(1))
 	if !found || storedFlight.Status != "cancelled" {
 		t.Fatal("статус рейса не сохранён")
 	}
 
-	if crewService.HasActiveAssignments(1) {
+	if mustValue(crewService.HasActiveAssignments(1)) {
 		t.Fatal("у отменённого рейса остались активные назначения")
 	}
 
-	if crewService.IsCrewReady(1) {
+	if mustValue(crewService.IsCrewReady(1)) {
 		t.Fatal("экипаж отменённого рейса не может быть готов")
 	}
 
-	if len(crewService.assignments) != 2 {
+	if len(crewService.repo.(*memory.CrewRepository).Assignments) != 2 {
 		t.Fatal("история назначений должна сохраняться")
 	}
 
-	for _, assignment := range crewService.assignments {
+	for _, assignment := range crewService.repo.(*memory.CrewRepository).Assignments {
 		if assignment.Status != "cancelled" {
 			t.Fatal("назначение должно иметь статус cancelled")
 		}
@@ -1429,15 +1430,15 @@ func TestCancelFlightWithActiveCrew(t *testing.T) {
 }
 
 func TestCancelAlreadyCancelledFlight(t *testing.T) {
-	flightService := NewFlightService()
+	flightService := newTestFlightService()
 
-	crewService := NewCrewService(
+	crewService := newTestCrewService(
 		flightService,
-		NewPilotService(),
+		newTestPilotService(),
 		NewLogCrewNotifier(),
 	)
 
-	before, _ := flightService.GetByID(3)
+	before, _ := mustFound(flightService.GetByID(3))
 
 	_, err := crewService.CancelFlight(3)
 
@@ -1445,7 +1446,7 @@ func TestCancelAlreadyCancelledFlight(t *testing.T) {
 		t.Fatalf("неожиданная ошибка: %v", err)
 	}
 
-	after, _ := flightService.GetByID(3)
+	after, _ := mustFound(flightService.GetByID(3))
 
 	if before != after {
 		t.Fatal("данные рейса изменились после отказа")
@@ -1453,9 +1454,9 @@ func TestCancelAlreadyCancelledFlight(t *testing.T) {
 }
 
 func TestCancelNonexistentFlight(t *testing.T) {
-	crewService := NewCrewService(
-		NewFlightService(),
-		NewPilotService(),
+	crewService := newTestCrewService(
+		newTestFlightService(),
+		newTestPilotService(),
 		NewLogCrewNotifier(),
 	)
 
@@ -1467,9 +1468,9 @@ func TestCancelNonexistentFlight(t *testing.T) {
 }
 
 func TestAssignmentAfterFlightCancellation(t *testing.T) {
-	crewService := NewCrewService(
-		NewFlightService(),
-		NewPilotService(),
+	crewService := newTestCrewService(
+		newTestFlightService(),
+		newTestPilotService(),
 		NewLogCrewNotifier(),
 	)
 
@@ -1484,16 +1485,16 @@ func TestAssignmentAfterFlightCancellation(t *testing.T) {
 		t.Fatalf("ожидался запрет назначения: %v", err)
 	}
 
-	if len(crewService.assignments) != 0 {
+	if len(crewService.repo.(*memory.CrewRepository).Assignments) != 0 {
 		t.Fatal("назначение не должно было создаваться")
 	}
 }
 
 func TestDeletePilotWithoutAssignments(t *testing.T) {
-	pilotService := NewPilotService()
+	pilotService := newTestPilotService()
 
-	crewService := NewCrewService(
-		NewFlightService(),
+	crewService := newTestCrewService(
+		newTestFlightService(),
 		pilotService,
 		NewLogCrewNotifier(),
 	)
@@ -1507,20 +1508,20 @@ func TestDeletePilotWithoutAssignments(t *testing.T) {
 		t.Fatalf("ошибка удаления пилота: %v", err)
 	}
 
-	if _, found := pilotService.GetByID(1); found {
+	if _, found := mustFound(pilotService.GetByID(1)); found {
 		t.Fatal("пилот не был удалён")
 	}
 
-	if len(pilotService.GetAll()) != 3 {
+	if len(mustValue(pilotService.GetAll())) != 3 {
 		t.Fatal("после удаления должно остаться три пилота")
 	}
 }
 
 func TestDeletePilotWithActiveAssignment(t *testing.T) {
-	pilotService := NewPilotService()
+	pilotService := newTestPilotService()
 
-	crewService := NewCrewService(
-		NewFlightService(),
+	crewService := newTestCrewService(
+		newTestFlightService(),
 		pilotService,
 		NewLogCrewNotifier(),
 	)
@@ -1539,24 +1540,24 @@ func TestDeletePilotWithActiveAssignment(t *testing.T) {
 		t.Fatalf("неожиданная ошибка: %v", err)
 	}
 
-	if _, found := pilotService.GetByID(1); !found {
+	if _, found := mustFound(pilotService.GetByID(1)); !found {
 		t.Fatal("пилот не должен был удаляться")
 	}
 
-	if len(pilotService.GetAll()) != 4 {
+	if len(mustValue(pilotService.GetAll())) != 4 {
 		t.Fatal("количество пилотов не должно изменяться")
 	}
 
-	if !crewService.HasActivePilotAssignments(1) {
+	if !mustValue(crewService.HasActivePilotAssignments(1)) {
 		t.Fatal("действующее назначение должно сохраниться")
 	}
 }
 
 func TestDeleteNonexistentPilot(t *testing.T) {
-	pilotService := NewPilotService()
+	pilotService := newTestPilotService()
 
-	crewService := NewCrewService(
-		NewFlightService(),
+	crewService := newTestCrewService(
+		newTestFlightService(),
 		pilotService,
 		NewLogCrewNotifier(),
 	)
@@ -1570,16 +1571,16 @@ func TestDeleteNonexistentPilot(t *testing.T) {
 		t.Fatalf("неожиданная ошибка: %v", err)
 	}
 
-	if len(pilotService.GetAll()) != 4 {
+	if len(mustValue(pilotService.GetAll())) != 4 {
 		t.Fatal("количество пилотов не должно изменяться")
 	}
 }
 
 func TestDeletePilotAfterFlightCancellation(t *testing.T) {
-	pilotService := NewPilotService()
+	pilotService := newTestPilotService()
 
-	crewService := NewCrewService(
-		NewFlightService(),
+	crewService := newTestCrewService(
+		newTestFlightService(),
 		pilotService,
 		NewLogCrewNotifier(),
 	)
@@ -1603,15 +1604,15 @@ func TestDeletePilotAfterFlightCancellation(t *testing.T) {
 		t.Fatalf("пилота без активных назначений можно удалить: %v", err)
 	}
 
-	if _, found := pilotService.GetByID(1); found {
+	if _, found := mustFound(pilotService.GetByID(1)); found {
 		t.Fatal("пилот не был удалён")
 	}
 }
 
 func TestReplacePilotSuccessfully(t *testing.T) {
-	crewService := NewCrewService(
-		NewFlightService(),
-		NewPilotService(),
+	crewService := newTestCrewService(
+		newTestFlightService(),
+		newTestPilotService(),
 		NewLogCrewNotifier(),
 	)
 
@@ -1639,23 +1640,23 @@ func TestReplacePilotSuccessfully(t *testing.T) {
 		t.Fatal("остальные сведения назначения изменились")
 	}
 
-	if len(crewService.assignments) != 1 {
+	if len(crewService.repo.(*memory.CrewRepository).Assignments) != 1 {
 		t.Fatal("количество назначений не должно изменяться")
 	}
 
-	if crewService.HasActivePilotAssignments(1) {
+	if mustValue(crewService.HasActivePilotAssignments(1)) {
 		t.Fatal("у прежнего пилота осталось назначение")
 	}
 
-	if !crewService.HasActivePilotAssignments(4) {
+	if !mustValue(crewService.HasActivePilotAssignments(4)) {
 		t.Fatal("новый пилот не получил назначение")
 	}
 }
 
 func TestReplacePilotWithUnqualifiedCandidate(t *testing.T) {
-	crewService := NewCrewService(
-		NewFlightService(),
-		NewPilotService(),
+	crewService := newTestCrewService(
+		newTestFlightService(),
+		newTestPilotService(),
 		NewLogCrewNotifier(),
 	)
 
@@ -1673,17 +1674,17 @@ func TestReplacePilotWithUnqualifiedCandidate(t *testing.T) {
 		t.Fatalf("неожиданная ошибка: %v", err)
 	}
 
-	if len(crewService.assignments) != 1 ||
-		crewService.assignments[0] != original {
+	if len(crewService.repo.(*memory.CrewRepository).Assignments) != 1 ||
+		crewService.repo.(*memory.CrewRepository).Assignments[0] != original {
 
 		t.Fatal("первоначальное назначение должно сохраниться")
 	}
 }
 
 func TestReplacePilotWithAlreadyAssignedCandidate(t *testing.T) {
-	crewService := NewCrewService(
-		NewFlightService(),
-		NewPilotService(),
+	crewService := newTestCrewService(
+		newTestFlightService(),
+		newTestPilotService(),
 		NewLogCrewNotifier(),
 	)
 
@@ -1707,18 +1708,18 @@ func TestReplacePilotWithAlreadyAssignedCandidate(t *testing.T) {
 		t.Fatalf("неожиданная ошибка: %v", err)
 	}
 
-	if len(crewService.assignments) != 2 ||
-		crewService.assignments[0] != original ||
-		crewService.assignments[1] != second {
+	if len(crewService.repo.(*memory.CrewRepository).Assignments) != 2 ||
+		crewService.repo.(*memory.CrewRepository).Assignments[0] != original ||
+		crewService.repo.(*memory.CrewRepository).Assignments[1] != second {
 
 		t.Fatal("состав экипажа изменился после отказа")
 	}
 }
 
 func TestReplacePilotWithNonexistentCandidate(t *testing.T) {
-	crewService := NewCrewService(
-		NewFlightService(),
-		NewPilotService(),
+	crewService := newTestCrewService(
+		newTestFlightService(),
+		newTestPilotService(),
 		NewLogCrewNotifier(),
 	)
 
@@ -1735,17 +1736,17 @@ func TestReplacePilotWithNonexistentCandidate(t *testing.T) {
 		t.Fatalf("неожиданная ошибка: %v", err)
 	}
 
-	if len(crewService.assignments) != 1 ||
-		crewService.assignments[0] != original {
+	if len(crewService.repo.(*memory.CrewRepository).Assignments) != 1 ||
+		crewService.repo.(*memory.CrewRepository).Assignments[0] != original {
 
 		t.Fatal("назначение изменилось после отказа")
 	}
 }
 
 func TestReplacePilotInNonexistentAssignment(t *testing.T) {
-	crewService := NewCrewService(
-		NewFlightService(),
-		NewPilotService(),
+	crewService := newTestCrewService(
+		newTestFlightService(),
+		newTestPilotService(),
 		NewLogCrewNotifier(),
 	)
 
@@ -1755,14 +1756,14 @@ func TestReplacePilotInNonexistentAssignment(t *testing.T) {
 		t.Fatalf("неожиданная ошибка: %v", err)
 	}
 
-	if len(crewService.assignments) != 0 {
+	if len(crewService.repo.(*memory.CrewRepository).Assignments) != 0 {
 		t.Fatal("назначение не должно было создаваться")
 	}
 }
 
 func TestEmailNotifierPersonalRecipient(t *testing.T) {
 	notifier := &EmailCrewNotifier{
-		pilotService: NewPilotService(),
+		pilotService: newTestPilotService(),
 	}
 
 	recipient, err := notifier.recipient(1)
@@ -1791,7 +1792,7 @@ func TestEmailNotifierDemoRecipient(t *testing.T) {
 		config: EmailConfig{
 			To: "demo@example.com",
 		},
-		pilotService: NewPilotService(),
+		pilotService: newTestPilotService(),
 	}
 
 	for _, pilotID := range []int{1, 2, 3, 4} {
@@ -1809,7 +1810,7 @@ func TestEmailNotifierDemoRecipient(t *testing.T) {
 
 func TestEmailNotifierNonexistentPilot(t *testing.T) {
 	notifier := &EmailCrewNotifier{
-		pilotService: NewPilotService(),
+		pilotService: newTestPilotService(),
 	}
 
 	_, err := notifier.recipient(999)
@@ -1820,8 +1821,8 @@ func TestEmailNotifierNonexistentPilot(t *testing.T) {
 }
 
 func TestEmailNotifierInvalidRecipient(t *testing.T) {
-	pilotService := NewPilotService()
-	pilotService.pilots[0].Email = "invalid-email"
+	pilotService := newTestPilotService()
+	pilotService.store.Pilots[0].Email = "invalid-email"
 
 	notifier := &EmailCrewNotifier{
 		pilotService: pilotService,
@@ -1835,10 +1836,10 @@ func TestEmailNotifierInvalidRecipient(t *testing.T) {
 }
 
 func TestRejectedAssignmentKeepsStateAndID(t *testing.T) {
-	flightService := NewFlightService()
-	pilotService := NewPilotService()
+	flightService := newTestFlightService()
+	pilotService := newTestPilotService()
 
-	s := NewCrewService(
+	s := newTestCrewService(
 		flightService,
 		pilotService,
 		NewLogCrewNotifier(),
@@ -1918,9 +1919,9 @@ func TestRejectedAssignmentKeepsStateAndID(t *testing.T) {
 }
 
 func TestDeletedAssignmentIDIsNotReused(t *testing.T) {
-	s := NewCrewService(
-		NewFlightService(),
-		NewPilotService(),
+	s := newTestCrewService(
+		newTestFlightService(),
+		newTestPilotService(),
 		NewLogCrewNotifier(),
 	)
 

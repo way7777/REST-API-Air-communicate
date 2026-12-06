@@ -220,9 +220,14 @@ func (h *CrewHandler) GetFlightCrew(
 		)
 	}
 
+	ready, err := h.service.IsCrewReady(flightID)
+	if err != nil {
+		writeStorageError(w, err)
+		return
+	}
 	response := crew.FlightCrewResponse{
 		FlightID:    flightID,
-		Ready:       h.service.IsCrewReady(flightID),
+		Ready:       ready,
 		Assignments: result,
 	}
 

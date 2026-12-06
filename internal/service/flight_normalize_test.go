@@ -23,8 +23,8 @@ func newNormalizationTestFlight(
 }
 
 func TestRejectedFlightKeepsStateAndID(t *testing.T) {
-	s := NewFlightService()
-	before := s.GetAll("")
+	s := newTestFlightService()
+	before := mustValue(s.GetAll(""))
 	dep := time.Date(2026, 12, 25, 8, 0, 0, 0, time.UTC)
 
 	if _, err := s.Create(
@@ -50,7 +50,7 @@ func TestRejectedFlightKeepsStateAndID(t *testing.T) {
 		t.Fatal("номер из пробелов должен отклоняться")
 	}
 
-	if !reflect.DeepEqual(before, s.GetAll("")) {
+	if !reflect.DeepEqual(before, mustValue(s.GetAll(""))) {
 		t.Fatal("после отказов данные изменились")
 	}
 
@@ -75,7 +75,7 @@ func TestRejectedFlightKeepsStateAndID(t *testing.T) {
 }
 
 func TestDeletedFlightIDIsNotReused(t *testing.T) {
-	s := NewFlightService()
+	s := newTestFlightService()
 	dep := time.Date(2026, 12, 25, 8, 0, 0, 0, time.UTC)
 
 	first, err := s.Create(
@@ -87,7 +87,7 @@ func TestDeletedFlightIDIsNotReused(t *testing.T) {
 
 	if err := s.Delete(
 		first.ID,
-		func(int) bool { return false },
+		func(int) (bool, error) { return false, nil },
 	); err != nil {
 		t.Fatal(err)
 	}

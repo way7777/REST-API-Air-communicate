@@ -2,77 +2,29 @@ package service
 
 import (
 	"aviamess/internal/model"
+	"database/sql"
+	"errors"
 	"fmt"
 	"log"
 	"strings"
-	"time"
 )
 
 type FlightServiceImpl struct {
-	flights []model.Flight
-	nextID  int
+	repo FlightRepository
 }
 
-func NewFlightService() *FlightServiceImpl {
-	msk := time.FixedZone("MSK", 3*60*60)
-
-	return &FlightServiceImpl{
-		nextID: 4,
-		flights: []model.Flight{
-			{
-				ID:               1,
-				FlightNumber:     "SU-101",
-				DepartureAirport: "SVO",
-				ArrivalAirport:   "KZN",
-				DepartureTime:    time.Date(2026, 11, 15, 10, 0, 0, 0, msk),
-				ArrivalTime:      time.Date(2026, 11, 15, 11, 30, 0, 0, msk),
-				AircraftType:     "Airbus A320",
-				Status:           "planned",
-			},
-			{
-				ID:               2,
-				FlightNumber:     "SU-205",
-				DepartureAirport: "SVO",
-				ArrivalAirport:   "AER",
-				DepartureTime:    time.Date(2026, 11, 16, 9, 0, 0, 0, msk),
-				ArrivalTime:      time.Date(2026, 11, 16, 11, 30, 0, 0, msk),
-				AircraftType:     "Boeing 737",
-				Status:           "planned",
-			},
-			{
-				ID:               3,
-				FlightNumber:     "SU-310",
-				DepartureAirport: "LED",
-				ArrivalAirport:   "DME",
-				DepartureTime:    time.Date(2026, 11, 17, 14, 0, 0, 0, msk),
-				ArrivalTime:      time.Date(2026, 11, 17, 15, 30, 0, 0, msk),
-				AircraftType:     "Airbus A320",
-				Status:           "cancelled",
-			},
-		},
-	}
+func NewFlightService(repo FlightRepository) *FlightServiceImpl {
+	return &FlightServiceImpl{repo: repo}
 }
 
-func (s *FlightServiceImpl) GetAll(status string) []model.Flight {
-	result := []model.Flight{}
-
-	for _, f := range s.flights {
-		if status == "" || f.Status == status {
-			result = append(result, f)
-		}
-	}
-
-	return result
+func (s *FlightServiceImpl) GetAll(status string) ([]model.Flight, error) {
+	flights, err := s.repo.GetAll(status)
+	return flights, storageError(err)
 }
 
-func (s *FlightServiceImpl) GetByID(id int) (model.Flight, bool) {
-	for _, f := range s.flights {
-		if f.ID == id {
-			return f, true
-		}
-	}
-
-	return model.Flight{}, false
+func (s *FlightServiceImpl) GetByID(id int) (model.Flight, bool, error) {
+	f, found, err := s.repo.GetByID(id)
+	return f, found, storageError(err)
 }
 
 func (s *FlightServiceImpl) Create(
@@ -154,32 +106,38 @@ func (s *FlightServiceImpl) Create(
 		)
 	}
 
-	for _, f := range s.flights {
-		if f.FlightNumber == newFlight.FlightNumber &&
-			f.DepartureTime.Equal(newFlight.DepartureTime) {
-
-			return model.Flight{}, newContextError(
-				ErrFlightAlreadyExists,
-				"Невозможно создать рейс: рейс %s уже существует. Номер рейса и время вылета должны быть уникальными в совокупности.",
-				describeFlight(f),
-			)
-		}
-
+	f, found, err := s.repo.FindDuplicate(newFlight.FlightNumber, newFlight.DepartureTime)
+	if err != nil {
+		return model.Flight{}, storageError(err)
 	}
-
-	newFlight.ID = s.nextID
-	s.nextID++
+	if found {
+		return model.Flight{}, newContextError(ErrFlightAlreadyExists,
+			"Невозможно создать рейс: рейс %s уже существует. Номер рейса и время вылета должны быть уникальными в совокупности.", describeFlight(f))
+	}
 	newFlight.Status = "planned"
+	created, err = s.repo.Create(newFlight)
+	if err != nil {
+		if uniqueViolation(err) {
+			f, found, lookupErr := s.repo.FindDuplicate(newFlight.FlightNumber, newFlight.DepartureTime)
+			if lookupErr != nil {
+				return model.Flight{}, storageError(lookupErr)
+			}
+			if found {
+				return model.Flight{}, newContextError(ErrFlightAlreadyExists,
+					"Невозможно создать рейс: рейс %s уже существует. Номер рейса и время вылета должны быть уникальными в совокупности.", describeFlight(f))
+			}
+			return model.Flight{}, newContextError(ErrFlightAlreadyExists, "Рейс %s с временем вылета %s уже существует.", newFlight.FlightNumber, formatDateTime(newFlight.DepartureTime))
+		}
+		return model.Flight{}, storageError(err)
+	}
+	log.Printf("Рейс создан: id=%d, номер=%s", created.ID, created.FlightNumber)
 
-	s.flights = append(s.flights, newFlight)
-	log.Printf("Рейс создан: id=%d, номер=%s", newFlight.ID, newFlight.FlightNumber)
-
-	return newFlight, nil
+	return created, nil
 }
 
 func (s *FlightServiceImpl) Delete(
 	id int,
-	hasActiveAssignments func(int) bool,
+	hasActiveAssignments func(int) (bool, error),
 ) (err error) {
 	defer func() {
 		if err != nil {
@@ -187,86 +145,80 @@ func (s *FlightServiceImpl) Delete(
 		}
 	}()
 
-	for i, f := range s.flights {
-		if f.ID != id {
-			continue
-		}
-
-		if hasActiveAssignments(id) {
-			return newContextError(
-				ErrFlightHasActiveAssignments,
-				"Невозможно удалить рейс %s: на него имеются активные назначения членов экипажа. Сначала прекратите активные назначения.",
-				describeFlight(f),
-			)
-		}
-
-		s.flights = append(
-			s.flights[:i],
-			s.flights[i+1:]...,
-		)
-
-		log.Printf("Рейс удалён: id=%d", id)
-		return nil
+	f, found, err := s.GetByID(id)
+	if err != nil {
+		return err
 	}
-
-	return newContextError(
-		ErrFlightNotFound,
-		"Авиарейс с идентификатором %d не найден.",
-		id,
-	)
+	if !found {
+		return newContextError(ErrFlightNotFound, "Авиарейс с идентификатором %d не найден.", id)
+	}
+	active, err := hasActiveAssignments(id)
+	if err != nil {
+		return err
+	}
+	if active {
+		return newContextError(ErrFlightHasActiveAssignments,
+			"Невозможно удалить рейс %s: на него имеются активные назначения членов экипажа. Сначала прекратите активные назначения.", describeFlight(f))
+	}
+	if err := s.repo.Delete(id); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return newContextError(ErrFlightNotFound, "Авиарейс с идентификатором %d не найден.", id)
+		}
+		return storageError(err)
+	}
+	log.Printf("Рейс удалён: id=%d", id)
+	return nil
 }
 
 func (s *FlightServiceImpl) Cancel(
 	id int,
-) (cancelled model.Flight, err error) {
+) (cancelled model.Flight, assignments []model.CrewAssignment, err error) {
 	defer func() {
 		if err != nil {
 			log.Printf("Отмена рейса %d отклонена: %v", id, err)
 		}
 	}()
 
-	for i, f := range s.flights {
-		if f.ID != id {
-			continue
-		}
-
-		if f.Status != "planned" {
-
-			switch f.Status {
-
-			case "cancelled":
-				return model.Flight{}, newContextError(
-					ErrFlightCannotBeCancelled,
-					"Рейс %s уже отменён. Повторная отмена невозможна.",
-					describeFlight(f),
-				)
-
-			case "completed":
-				return model.Flight{}, newContextError(
-					ErrFlightCannotBeCancelled,
-					"Рейс %s уже завершён. Отмена завершённого рейса невозможна.",
-					describeFlight(f),
-				)
-
-			default:
-				return model.Flight{}, newContextError(
-					ErrFlightCannotBeCancelled,
-					"Невозможно отменить рейс %s: текущий статус — %s. Отменить можно только запланированный рейс.",
-					describeFlight(f),
-					flightStatusName(f.Status),
-				)
-			}
-		}
-
-		s.flights[i].Status = "cancelled"
-
-		log.Printf("Рейс отменён: id=%d", id)
-		return s.flights[i], nil
+	f, found, err := s.GetByID(id)
+	if err != nil {
+		return model.Flight{}, nil, err
+	}
+	if !found {
+		return model.Flight{}, nil, newContextError(ErrFlightNotFound, "Авиарейс с идентификатором %d не найден.", id)
 	}
 
-	return model.Flight{}, newContextError(
-		ErrFlightNotFound,
-		"Авиарейс с идентификатором %d не найден.",
-		id,
-	)
+	if f.Status != "planned" {
+
+		switch f.Status {
+
+		case "cancelled":
+			return model.Flight{}, nil, newContextError(
+				ErrFlightCannotBeCancelled,
+				"Рейс %s уже отменён. Повторная отмена невозможна.",
+				describeFlight(f),
+			)
+
+		case "completed":
+			return model.Flight{}, nil, newContextError(
+				ErrFlightCannotBeCancelled,
+				"Рейс %s уже завершён. Отмена завершённого рейса невозможна.",
+				describeFlight(f),
+			)
+
+		default:
+			return model.Flight{}, nil, newContextError(
+				ErrFlightCannotBeCancelled,
+				"Невозможно отменить рейс %s: текущий статус — %s. Отменить можно только запланированный рейс.",
+				describeFlight(f),
+				flightStatusName(f.Status),
+			)
+		}
+	}
+
+	cancelled, assignments, err = s.repo.Cancel(id)
+	if err != nil {
+		return model.Flight{}, nil, storageError(err)
+	}
+	log.Printf("Рейс отменён: id=%d", id)
+	return cancelled, assignments, nil
 }

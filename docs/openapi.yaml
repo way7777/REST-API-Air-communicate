@@ -3,14 +3,14 @@ openapi: 3.0.3
 
 info:
   title: Авиасообщение REST API
-  version: 3.0.0
+  version: 4.0.0
   description: |
     REST API для управления авиарейсами, пилотами
     и назначениями в составе лётных экипажей.
 
-    Проект реализован на Go в рамках лабораторной работы № 3.
+    Проект реализован на Go в рамках лабораторной работы № 4.
 
-    Данные хранятся в оперативной памяти приложения.
+    Данные хранятся в PostgreSQL и сохраняются при перезапуске приложения.
     Авторизация и разграничение прав доступа не реализованы.
 
     Уведомления записываются в журнал либо отправляются по SMTP.
@@ -57,6 +57,8 @@ paths:
                   $ref: '#/components/schemas/Flight'
         '405':
           $ref: '#/components/responses/MethodNotAllowed'
+        '500':
+          $ref: '#/components/responses/InternalError'
 
     post:
       tags: [Управление авиарейсами]
@@ -93,6 +95,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
 
   /api/flights/{id}:
     parameters:
@@ -115,6 +119,8 @@ paths:
           $ref: '#/components/responses/NotFound'
         '405':
           $ref: '#/components/responses/MethodNotAllowed'
+        '500':
+          $ref: '#/components/responses/InternalError'
 
     delete:
       tags: [Управление авиарейсами]
@@ -402,6 +408,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '404':
           $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
 
     delete:
       tags: [Управление пилотами]

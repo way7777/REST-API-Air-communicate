@@ -8,12 +8,10 @@ import (
 )
 
 func TestCannotDeleteFlightWithActiveCrew(t *testing.T) {
-	flightService := NewFlightService()
+	flightService := newTestFlightService()
 
 	// Имитируем наличие активного назначения экипажа.
-	hasActiveAssignments := func(flightID int) bool {
-		return flightID == 1
-	}
+	hasActiveAssignments := func(flightID int) (bool, error) { return flightID == 1, nil }
 
 	// Пытаемся удалить рейс, у которого есть активный экипаж.
 	err := flightService.Delete(1, hasActiveAssignments)
@@ -27,7 +25,7 @@ func TestCannotDeleteFlightWithActiveCrew(t *testing.T) {
 	}
 
 	// Проверяем, что рейс остался в системе.
-	flight, exists := flightService.GetByID(1)
+	flight, exists := mustFound(flightService.GetByID(1))
 
 	if !exists {
 		t.Fatal("рейс был удалён, несмотря на активный экипаж")
@@ -42,12 +40,10 @@ func TestCannotDeleteFlightWithActiveCrew(t *testing.T) {
 }
 
 func TestDeleteFlightWithoutActiveCrew(t *testing.T) {
-	flightService := NewFlightService()
+	flightService := newTestFlightService()
 
 	// Активных назначений экипажа нет.
-	hasActiveAssignments := func(flightID int) bool {
-		return false
-	}
+	hasActiveAssignments := func(flightID int) (bool, error) { return false, nil }
 
 	// Удаляем рейс с ID = 1.
 	err := flightService.Delete(1, hasActiveAssignments)
@@ -57,14 +53,14 @@ func TestDeleteFlightWithoutActiveCrew(t *testing.T) {
 	}
 
 	// Проверяем, что рейс действительно удалён.
-	_, exists := flightService.GetByID(1)
+	_, exists := mustFound(flightService.GetByID(1))
 
 	if exists {
 		t.Fatal("рейс остался в системе после удаления")
 	}
 
 	// Проверяем, что остальные рейсы сохранились.
-	flights := flightService.GetAll("")
+	flights := mustValue(flightService.GetAll(""))
 
 	if len(flights) != 2 {
 		t.Fatalf(
@@ -75,11 +71,9 @@ func TestDeleteFlightWithoutActiveCrew(t *testing.T) {
 }
 
 func TestDeleteNonExistentFlight(t *testing.T) {
-	flightService := NewFlightService()
+	flightService := newTestFlightService()
 
-	hasActiveAssignments := func(flightID int) bool {
-		return false
-	}
+	hasActiveAssignments := func(flightID int) (bool, error) { return false, nil }
 
 	// Пытаемся удалить несуществующий рейс.
 	err := flightService.Delete(999, hasActiveAssignments)
@@ -92,7 +86,7 @@ func TestDeleteNonExistentFlight(t *testing.T) {
 	}
 
 	// Проверяем, что существующие рейсы не затронуты.
-	flights := flightService.GetAll("")
+	flights := mustValue(flightService.GetAll(""))
 
 	if len(flights) != 3 {
 		t.Fatalf(
@@ -103,7 +97,7 @@ func TestDeleteNonExistentFlight(t *testing.T) {
 }
 
 func TestCreateFlightWithoutRequiredFields(t *testing.T) {
-	flightService := NewFlightService()
+	flightService := newTestFlightService()
 
 	// Пытаемся создать рейс с пустыми полями.
 	newFlight := model.Flight{}
@@ -115,7 +109,7 @@ func TestCreateFlightWithoutRequiredFields(t *testing.T) {
 	}
 
 	// Проверяем, что рейс не добавился.
-	flights := flightService.GetAll("")
+	flights := mustValue(flightService.GetAll(""))
 
 	if len(flights) != 3 {
 		t.Fatalf(
@@ -126,7 +120,7 @@ func TestCreateFlightWithoutRequiredFields(t *testing.T) {
 }
 
 func TestCreateFlightWithInvalidArrivalTime(t *testing.T) {
-	flightService := NewFlightService()
+	flightService := newTestFlightService()
 
 	departure := time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC)
 
@@ -146,13 +140,13 @@ func TestCreateFlightWithInvalidArrivalTime(t *testing.T) {
 	}
 
 	// Убеждаемся, что некорректный рейс не добавлен.
-	if len(flightService.GetAll("")) != 3 {
+	if len(mustValue(flightService.GetAll(""))) != 3 {
 		t.Fatal("рейс с некорректным временем был сохранён")
 	}
 }
 
 func TestCreateFlightWithSameAirports(t *testing.T) {
-	flightService := NewFlightService()
+	flightService := newTestFlightService()
 
 	newFlight := model.Flight{
 		FlightNumber:     "SU-999",
@@ -170,13 +164,13 @@ func TestCreateFlightWithSameAirports(t *testing.T) {
 	}
 
 	// Убеждаемся, что некорректный рейс не сохранился.
-	if len(flightService.GetAll("")) != 3 {
+	if len(mustValue(flightService.GetAll(""))) != 3 {
 		t.Fatal("рейс с одинаковыми аэропортами был сохранён")
 	}
 }
 
 func TestCreateDuplicateFlightWithDifferentTimezones(t *testing.T) {
-	flightService := NewFlightService()
+	flightService := newTestFlightService()
 
 	// SU-101 уже существует в сервисе:
 	// 15 ноября 2026 года, 10:00 по Москве (+03:00).
@@ -201,7 +195,7 @@ func TestCreateDuplicateFlightWithDifferentTimezones(t *testing.T) {
 	}
 
 	// Проверяем, что дубликат не добавился.
-	flights := flightService.GetAll("")
+	flights := mustValue(flightService.GetAll(""))
 
 	if len(flights) != 3 {
 		t.Fatalf(
@@ -212,7 +206,7 @@ func TestCreateDuplicateFlightWithDifferentTimezones(t *testing.T) {
 }
 
 func TestCreateFlightSuccessfully(t *testing.T) {
-	flightService := NewFlightService()
+	flightService := newTestFlightService()
 
 	newFlight := model.Flight{
 		FlightNumber:     "SU-500",
@@ -239,7 +233,7 @@ func TestCreateFlightSuccessfully(t *testing.T) {
 	}
 
 	// Проверяем, что рейс сохранился.
-	saved, exists := flightService.GetByID(created.ID)
+	saved, exists := mustFound(flightService.GetByID(created.ID))
 	if !exists {
 		t.Fatal("созданный рейс не найден")
 	}
@@ -249,7 +243,7 @@ func TestCreateFlightSuccessfully(t *testing.T) {
 	}
 
 	// Изначально было 3 рейса, после создания должно быть 4.
-	if len(flightService.GetAll("")) != 4 {
+	if len(mustValue(flightService.GetAll(""))) != 4 {
 		t.Fatal("после создания должно быть 4 рейса")
 	}
 }

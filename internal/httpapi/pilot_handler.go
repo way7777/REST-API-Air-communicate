@@ -35,7 +35,11 @@ func (h *PilotHandler) GetPilotByID(
 		return
 	}
 
-	selectedPilot, found := h.service.GetByID(id)
+	selectedPilot, found, err := h.service.GetByID(id)
+	if err != nil {
+		writeStorageError(w, err)
+		return
+	}
 
 	if !found {
 		writeError(w, http.StatusNotFound, "Пилот с идентификатором "+strconv.Itoa(id)+" не найден.")

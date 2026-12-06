@@ -117,3 +117,8 @@ func invalidIDMessage(
 		value,
 	)
 }
+
+func writeStorageError(w http.ResponseWriter, err error) {
+	log.Printf("Ошибка хранилища: %v", err)
+	writeError(w, http.StatusInternalServerError, "Не удалось выполнить операцию из-за внутренней ошибки сервера. Повторите запрос позже.")
+}

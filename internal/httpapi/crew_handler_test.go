@@ -12,13 +12,13 @@ import (
 )
 
 func TestCreateCrewAssignmentHTTP(t *testing.T) {
-	flightService := service.NewFlightService()
-	pilotService := service.NewPilotService()
+	flightService := newTestFlightService()
+	pilotService := newTestPilotService()
 
 	// Уведомления записываются в журнал, SMTP не используется.
 	notifier := service.NewLogCrewNotifier()
 
-	crewService := service.NewCrewService(
+	crewService := newTestCrewService(
 		flightService,
 		pilotService,
 		notifier,
@@ -78,17 +78,17 @@ func TestCreateCrewAssignmentHTTP(t *testing.T) {
 	}
 
 	// Проверяем сохранение назначения в сервисе.
-	if !crewService.HasActiveAssignments(1) {
+	if !mustValue(crewService.HasActiveAssignments(1)) {
 		t.Fatal("активное назначение не создано")
 	}
 }
 
 func TestCreateCrewAssignmentWithNonExistentFlightHTTP(t *testing.T) {
-	flightService := service.NewFlightService()
-	pilotService := service.NewPilotService()
+	flightService := newTestFlightService()
+	pilotService := newTestPilotService()
 	notifier := service.NewLogCrewNotifier()
 
-	crewService := service.NewCrewService(
+	crewService := newTestCrewService(
 		flightService,
 		pilotService,
 		notifier,
@@ -128,17 +128,17 @@ func TestCreateCrewAssignmentWithNonExistentFlightHTTP(t *testing.T) {
 	}
 
 	// Назначений не должно появиться.
-	if crewService.HasActiveAssignments(999) {
+	if mustValue(crewService.HasActiveAssignments(999)) {
 		t.Fatal("создано назначение на несуществующий рейс")
 	}
 }
 
 func TestCreateCrewAssignmentWithNonExistentPilotHTTP(t *testing.T) {
-	flightService := service.NewFlightService()
-	pilotService := service.NewPilotService()
+	flightService := newTestFlightService()
+	pilotService := newTestPilotService()
 	notifier := service.NewLogCrewNotifier()
 
-	crewService := service.NewCrewService(
+	crewService := newTestCrewService(
 		flightService,
 		pilotService,
 		notifier,
@@ -178,7 +178,7 @@ func TestCreateCrewAssignmentWithNonExistentPilotHTTP(t *testing.T) {
 	}
 
 	// Назначение не должно создаваться.
-	if crewService.HasActiveAssignments(1) {
+	if mustValue(crewService.HasActiveAssignments(1)) {
 		t.Fatal("создано назначение для несуществующего пилота")
 	}
 }
@@ -208,11 +208,11 @@ func TestCreateCrewAssignmentWithInvalidIDsHTTP(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			flightService := service.NewFlightService()
-			pilotService := service.NewPilotService()
+			flightService := newTestFlightService()
+			pilotService := newTestPilotService()
 			notifier := service.NewLogCrewNotifier()
 
-			crewService := service.NewCrewService(
+			crewService := newTestCrewService(
 				flightService,
 				pilotService,
 				notifier,
@@ -245,7 +245,7 @@ func TestCreateCrewAssignmentWithInvalidIDsHTTP(t *testing.T) {
 			}
 
 			// При некорректном ID назначение не создаётся.
-			if crewService.HasActiveAssignments(1) {
+			if mustValue(crewService.HasActiveAssignments(1)) {
 				t.Fatal("создано назначение с некорректным ID")
 			}
 		})
@@ -253,11 +253,11 @@ func TestCreateCrewAssignmentWithInvalidIDsHTTP(t *testing.T) {
 }
 
 func TestDuplicateCrewAssignmentHTTP(t *testing.T) {
-	flightService := service.NewFlightService()
-	pilotService := service.NewPilotService()
+	flightService := newTestFlightService()
+	pilotService := newTestPilotService()
 	notifier := service.NewLogCrewNotifier()
 
-	crewService := service.NewCrewService(
+	crewService := newTestCrewService(
 		flightService,
 		pilotService,
 		notifier,
@@ -327,11 +327,11 @@ func TestDuplicateCrewAssignmentHTTP(t *testing.T) {
 }
 
 func TestGetPilotFlightsHTTP(t *testing.T) {
-	flightService := service.NewFlightService()
-	pilotService := service.NewPilotService()
+	flightService := newTestFlightService()
+	pilotService := newTestPilotService()
 	notifier := service.NewLogCrewNotifier()
 
-	crewService := service.NewCrewService(
+	crewService := newTestCrewService(
 		flightService,
 		pilotService,
 		notifier,
@@ -435,11 +435,11 @@ func TestGetPilotFlightsWithInvalidIDHTTP(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			flightService := service.NewFlightService()
-			pilotService := service.NewPilotService()
+			flightService := newTestFlightService()
+			pilotService := newTestPilotService()
 			notifier := service.NewLogCrewNotifier()
 
-			crewService := service.NewCrewService(
+			crewService := newTestCrewService(
 				flightService,
 				pilotService,
 				notifier,
@@ -472,7 +472,7 @@ func TestGetPilotFlightsWithInvalidIDHTTP(t *testing.T) {
 			}
 
 			// При ошибке данные не должны измениться.
-			if len(flightService.GetAll("")) != 3 {
+			if len(mustValue(flightService.GetAll(""))) != 3 {
 				t.Fatal("список рейсов изменился после ошибочного запроса")
 			}
 		})
@@ -480,11 +480,11 @@ func TestGetPilotFlightsWithInvalidIDHTTP(t *testing.T) {
 }
 
 func TestDeleteCrewAssignmentHTTP(t *testing.T) {
-	flightService := service.NewFlightService()
-	pilotService := service.NewPilotService()
+	flightService := newTestFlightService()
+	pilotService := newTestPilotService()
 	notifier := service.NewLogCrewNotifier()
 
-	crewService := service.NewCrewService(
+	crewService := newTestCrewService(
 		flightService,
 		pilotService,
 		notifier,
@@ -531,7 +531,7 @@ func TestDeleteCrewAssignmentHTTP(t *testing.T) {
 	}
 
 	// Проверяем, что активное назначение удалено.
-	if crewService.HasActiveAssignments(assignment.FlightID) {
+	if mustValue(crewService.HasActiveAssignments(assignment.FlightID)) {
 		t.Fatal("активное назначение сохранилось после удаления")
 	}
 
@@ -569,11 +569,11 @@ func TestDeleteCrewAssignmentWithInvalidIDHTTP(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			flightService := service.NewFlightService()
-			pilotService := service.NewPilotService()
+			flightService := newTestFlightService()
+			pilotService := newTestPilotService()
 			notifier := service.NewLogCrewNotifier()
 
-			crewService := service.NewCrewService(
+			crewService := newTestCrewService(
 				flightService,
 				pilotService,
 				notifier,
@@ -606,11 +606,11 @@ func TestDeleteCrewAssignmentWithInvalidIDHTTP(t *testing.T) {
 			}
 
 			// При ошибке данные должны остаться без изменений.
-			if crewService.HasActiveAssignments(1) {
+			if mustValue(crewService.HasActiveAssignments(1)) {
 				t.Fatal("неожиданно появилось активное назначение")
 			}
 
-			if len(flightService.GetAll("")) != 3 {
+			if len(mustValue(flightService.GetAll(""))) != 3 {
 				t.Fatal("список рейсов изменился после ошибочного запроса")
 			}
 		})
@@ -618,11 +618,11 @@ func TestDeleteCrewAssignmentWithInvalidIDHTTP(t *testing.T) {
 }
 
 func TestUpdateCrewAssignmentRoleHTTP(t *testing.T) {
-	flightService := service.NewFlightService()
-	pilotService := service.NewPilotService()
+	flightService := newTestFlightService()
+	pilotService := newTestPilotService()
 	notifier := service.NewLogCrewNotifier()
 
-	crewService := service.NewCrewService(
+	crewService := newTestCrewService(
 		flightService,
 		pilotService,
 		notifier,
@@ -732,11 +732,11 @@ func TestUpdateCrewAssignmentWithInvalidDataHTTP(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			flightService := service.NewFlightService()
-			pilotService := service.NewPilotService()
+			flightService := newTestFlightService()
+			pilotService := newTestPilotService()
 			notifier := service.NewLogCrewNotifier()
 
-			crewService := service.NewCrewService(
+			crewService := newTestCrewService(
 				flightService,
 				pilotService,
 				notifier,
@@ -798,10 +798,10 @@ func TestUpdateCrewAssignmentWithInvalidDataHTTP(t *testing.T) {
 }
 
 func TestHTTPCrewLifecycle(t *testing.T) {
-	flightService := service.NewFlightService()
-	pilotService := service.NewPilotService()
+	flightService := newTestFlightService()
+	pilotService := newTestPilotService()
 
-	crewService := service.NewCrewService(
+	crewService := newTestCrewService(
 		flightService,
 		pilotService,
 		service.NewLogCrewNotifier(),
@@ -1068,10 +1068,10 @@ func TestHTTPCrewLifecycle(t *testing.T) {
 }
 
 func TestHTTPNewOperationsInvalidRequests(t *testing.T) {
-	flightService := service.NewFlightService()
-	pilotService := service.NewPilotService()
+	flightService := newTestFlightService()
+	pilotService := newTestPilotService()
 
-	crewService := service.NewCrewService(
+	crewService := newTestCrewService(
 		flightService,
 		pilotService,
 		service.NewLogCrewNotifier(),
