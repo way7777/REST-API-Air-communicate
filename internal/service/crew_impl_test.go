@@ -3,6 +3,7 @@ package service
 import (
 	"aviamess/internal/model"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -1830,5 +1831,117 @@ func TestEmailNotifierInvalidRecipient(t *testing.T) {
 
 	if err == nil {
 		t.Fatal("некорректный email должен быть отклонён")
+	}
+}
+
+func TestRejectedAssignmentKeepsStateAndID(t *testing.T) {
+	flightService := NewFlightService()
+	pilotService := NewPilotService()
+
+	s := NewCrewService(
+		flightService,
+		pilotService,
+		NewLogCrewNotifier(),
+	)
+
+	first, err := s.CreateAssignment(1, 1, "captain")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	before, err := s.GetFlightCrew(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// БП-01: повторное назначение пилота.
+	_, err = s.CreateAssignment(1, 1, "captain")
+
+	if !errors.Is(err, ErrCrewConflict) {
+		t.Fatalf("ожидался конфликт назначения, получено %v", err)
+	}
+
+	after, err := s.GetFlightCrew(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !reflect.DeepEqual(before, after) {
+		t.Fatal("состав экипажа изменился после конфликта")
+	}
+
+	// БП-02: роль командира уже занята.
+	_, err = s.CreateAssignment(1, 4, "captain")
+
+	if !errors.Is(err, ErrCrewConflict) {
+		t.Fatalf("ожидался конфликт роли, получено %v", err)
+	}
+
+	after, err = s.GetFlightCrew(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !reflect.DeepEqual(before, after) {
+		t.Fatal("состав экипажа изменился после конфликта роли")
+	}
+
+	// БП-03: пилот с CPL не может быть командиром.
+	_, err = s.CreateAssignment(1, 2, "captain")
+
+	if !errors.Is(err, ErrPilotNotQualified) {
+		t.Fatalf("ожидался отказ по квалификации, получено %v", err)
+	}
+
+	after, err = s.GetFlightCrew(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if !reflect.DeepEqual(before, after) {
+		t.Fatal("состав экипажа изменился после отказа по квалификации")
+	}
+
+	// Отказы не должны расходовать идентификаторы.
+	second, err := s.CreateAssignment(1, 2, "first_officer")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if second.ID != first.ID+1 {
+		t.Fatalf(
+			"отказы израсходовали ID: первый=%d, второй=%d",
+			first.ID,
+			second.ID,
+		)
+	}
+}
+
+func TestDeletedAssignmentIDIsNotReused(t *testing.T) {
+	s := NewCrewService(
+		NewFlightService(),
+		NewPilotService(),
+		NewLogCrewNotifier(),
+	)
+
+	first, err := s.CreateAssignment(1, 1, "captain")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := s.DeleteAssignment(first.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	second, err := s.CreateAssignment(1, 1, "captain")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if second.ID <= first.ID {
+		t.Fatalf(
+			"ID удалённого назначения использован повторно: %d",
+			second.ID,
+		)
 	}
 }

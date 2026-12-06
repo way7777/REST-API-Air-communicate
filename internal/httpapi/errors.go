@@ -20,6 +20,8 @@ func writeError(
 	status int,
 	message string,
 ) {
+	log.Printf("HTTP %d: запрос отклонён: %s", status, message)
+
 	w.Header().Set(
 		"Content-Type",
 		"application/json; charset=utf-8",

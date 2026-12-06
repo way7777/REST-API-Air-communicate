@@ -117,7 +117,7 @@ func main() {
 		w.Write([]byte(swaggerHTML))
 	})
 
-	log.Println("Serv is runnig on port: 8080")
+	log.Println("Сервер запущен на порту 8080")
 
 	err := http.ListenAndServe(":8080", nil)
 	if err != nil {

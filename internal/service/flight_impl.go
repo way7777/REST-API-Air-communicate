@@ -3,18 +3,21 @@ package service
 import (
 	"aviamess/internal/model"
 	"fmt"
+	"log"
 	"strings"
 	"time"
 )
 
 type FlightServiceImpl struct {
 	flights []model.Flight
+	nextID  int
 }
 
 func NewFlightService() *FlightServiceImpl {
 	msk := time.FixedZone("MSK", 3*60*60)
 
 	return &FlightServiceImpl{
+		nextID: 4,
 		flights: []model.Flight{
 			{
 				ID:               1,
@@ -74,7 +77,17 @@ func (s *FlightServiceImpl) GetByID(id int) (model.Flight, bool) {
 
 func (s *FlightServiceImpl) Create(
 	newFlight model.Flight,
-) (model.Flight, error) {
+) (created model.Flight, err error) {
+	defer func() {
+		if err != nil {
+			log.Printf("Создание рейса %q отклонено: %v", newFlight.FlightNumber, err)
+		}
+	}()
+
+	newFlight.FlightNumber = strings.ToUpper(strings.TrimSpace(newFlight.FlightNumber))
+	newFlight.DepartureAirport = strings.ToUpper(strings.TrimSpace(newFlight.DepartureAirport))
+	newFlight.ArrivalAirport = strings.ToUpper(strings.TrimSpace(newFlight.ArrivalAirport))
+	newFlight.AircraftType = strings.TrimSpace(newFlight.AircraftType)
 
 	var missingFields []string
 
@@ -141,8 +154,6 @@ func (s *FlightServiceImpl) Create(
 		)
 	}
 
-	newID := 1
-
 	for _, f := range s.flights {
 		if f.FlightNumber == newFlight.FlightNumber &&
 			f.DepartureTime.Equal(newFlight.DepartureTime) {
@@ -154,15 +165,14 @@ func (s *FlightServiceImpl) Create(
 			)
 		}
 
-		if f.ID >= newID {
-			newID = f.ID + 1
-		}
 	}
 
-	newFlight.ID = newID
+	newFlight.ID = s.nextID
+	s.nextID++
 	newFlight.Status = "planned"
 
 	s.flights = append(s.flights, newFlight)
+	log.Printf("Рейс создан: id=%d, номер=%s", newFlight.ID, newFlight.FlightNumber)
 
 	return newFlight, nil
 }
@@ -170,7 +180,12 @@ func (s *FlightServiceImpl) Create(
 func (s *FlightServiceImpl) Delete(
 	id int,
 	hasActiveAssignments func(int) bool,
-) error {
+) (err error) {
+	defer func() {
+		if err != nil {
+			log.Printf("Удаление рейса %d отклонено: %v", id, err)
+		}
+	}()
 
 	for i, f := range s.flights {
 		if f.ID != id {
@@ -190,6 +205,7 @@ func (s *FlightServiceImpl) Delete(
 			s.flights[i+1:]...,
 		)
 
+		log.Printf("Рейс удалён: id=%d", id)
 		return nil
 	}
 
@@ -202,7 +218,12 @@ func (s *FlightServiceImpl) Delete(
 
 func (s *FlightServiceImpl) Cancel(
 	id int,
-) (model.Flight, error) {
+) (cancelled model.Flight, err error) {
+	defer func() {
+		if err != nil {
+			log.Printf("Отмена рейса %d отклонена: %v", id, err)
+		}
+	}()
 
 	for i, f := range s.flights {
 		if f.ID != id {
@@ -239,6 +260,7 @@ func (s *FlightServiceImpl) Cancel(
 
 		s.flights[i].Status = "cancelled"
 
+		log.Printf("Рейс отменён: id=%d", id)
 		return s.flights[i], nil
 	}
 

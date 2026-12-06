@@ -8,6 +8,7 @@ import (
 
 type CrewServiceImpl struct {
 	assignments []model.CrewAssignment
+	nextID      int
 
 	flightService FlightService
 	pilotService  PilotService
@@ -20,6 +21,7 @@ func NewCrewService(
 	notifier CrewNotifier,
 ) *CrewServiceImpl {
 	return &CrewServiceImpl{
+		nextID:        1,
 		assignments:   []model.CrewAssignment{},
 		flightService: flightService,
 		pilotService:  pilotService,
@@ -31,7 +33,12 @@ func (s *CrewServiceImpl) CreateAssignment(
 	flightID int,
 	pilotID int,
 	role string,
-) (model.CrewAssignment, error) {
+) (created model.CrewAssignment, err error) {
+	defer func() {
+		if err != nil {
+			log.Printf("Назначение пилота %d на рейс %d отклонено: %v", pilotID, flightID, err)
+		}
+	}()
 
 	selectedFlight, found := s.flightService.GetByID(flightID)
 
@@ -196,23 +203,18 @@ func (s *CrewServiceImpl) CreateAssignment(
 		}
 	}
 
-	newID := 1
-
-	for _, assignment := range s.assignments {
-		if assignment.ID >= newID {
-			newID = assignment.ID + 1
-		}
-	}
-
 	newAssignment := model.CrewAssignment{
-		ID:       newID,
+		ID:       s.nextID,
 		FlightID: flightID,
 		PilotID:  pilotID,
 		Role:     role,
 		Status:   "active",
 	}
 
+	s.nextID++
 	s.assignments = append(s.assignments, newAssignment)
+	log.Printf("Назначение создано: id=%d, рейс=%d, пилот=%d, роль=%s",
+		newAssignment.ID, flightID, pilotID, role)
 
 	if err := s.notifier.AssignmentCreated(newAssignment); err != nil {
 		log.Printf(
@@ -283,7 +285,12 @@ func (s *CrewServiceImpl) HasActiveAssignments(flightID int) bool {
 	return false
 }
 
-func (s *CrewServiceImpl) DeleteAssignment(id int) error {
+func (s *CrewServiceImpl) DeleteAssignment(id int) (err error) {
+	defer func() {
+		if err != nil {
+			log.Printf("Удаление назначения %d отклонено: %v", id, err)
+		}
+	}()
 
 	for i, assignment := range s.assignments {
 
@@ -305,6 +312,7 @@ func (s *CrewServiceImpl) DeleteAssignment(id int) error {
 			)
 		}
 
+		log.Printf("Назначение удалено: id=%d", id)
 		return nil
 	}
 
@@ -318,7 +326,12 @@ func (s *CrewServiceImpl) DeleteAssignment(id int) error {
 func (s *CrewServiceImpl) UpdateAssignmentRole(
 	id int,
 	role string,
-) (model.CrewAssignment, error) {
+) (result model.CrewAssignment, err error) {
+	defer func() {
+		if err != nil {
+			log.Printf("Изменение роли назначения %d отклонено: %v", id, err)
+		}
+	}()
 
 	if role != "captain" && role != "first_officer" {
 		return model.CrewAssignment{}, newContextError(
@@ -435,6 +448,7 @@ func (s *CrewServiceImpl) UpdateAssignmentRole(
 			)
 		}
 
+		log.Printf("Роль назначения изменена: id=%d, роль=%s", id, role)
 		return updated, nil
 	}
 
@@ -529,7 +543,12 @@ func (s *CrewServiceImpl) HasActivePilotAssignments(
 func (s *CrewServiceImpl) ReplacePilot(
 	assignmentID int,
 	newPilotID int,
-) (model.CrewAssignment, error) {
+) (result model.CrewAssignment, err error) {
+	defer func() {
+		if err != nil {
+			log.Printf("Замена пилота в назначении %d отклонена: %v", assignmentID, err)
+		}
+	}()
 
 	for i, assignment := range s.assignments {
 
@@ -707,6 +726,7 @@ func (s *CrewServiceImpl) ReplacePilot(
 			)
 		}
 
+		log.Printf("Пилот заменён: назначение=%d, новый пилот=%d", assignmentID, newPilotID)
 		return updatedAssignment, nil
 	}
 

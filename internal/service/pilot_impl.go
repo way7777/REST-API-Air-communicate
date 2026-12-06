@@ -2,6 +2,7 @@ package service
 
 import (
 	"aviamess/internal/model"
+	"log"
 	"time"
 )
 
@@ -154,7 +155,12 @@ func (s *PilotServiceImpl) GetModelByID(id int) (model.Pilot, bool) {
 func (s *PilotServiceImpl) Delete(
 	id int,
 	hasActiveAssignments func(int) bool,
-) error {
+) (err error) {
+	defer func() {
+		if err != nil {
+			log.Printf("Удаление пилота %d отклонено: %v", id, err)
+		}
+	}()
 
 	for i, pilot := range s.pilots {
 		if pilot.ID != id {
@@ -174,6 +180,7 @@ func (s *PilotServiceImpl) Delete(
 			s.pilots[i+1:]...,
 		)
 
+		log.Printf("Пилот удалён: id=%d", id)
 		return nil
 	}
 
