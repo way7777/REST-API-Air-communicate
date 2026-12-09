@@ -4,7 +4,6 @@ import (
 	"aviamess/internal/model"
 	"database/sql"
 	"errors"
-	"fmt"
 	"log"
 	"strings"
 )
@@ -80,14 +79,14 @@ func (s *FlightServiceImpl) Create(
 	}
 
 	if len(missingFields) > 0 {
-		return model.Flight{}, fmt.Errorf(
+		return model.Flight{}, newContextError(ErrInvalidFlight,
 			"Невозможно создать рейс: не все обязательные поля заполнены. Укажите: %s.",
 			strings.Join(missingFields, ", "),
 		)
 	}
 
 	if newFlight.DepartureAirport == newFlight.ArrivalAirport {
-		return model.Flight{}, fmt.Errorf(
+		return model.Flight{}, newContextError(ErrInvalidFlight,
 			"Невозможно создать рейс %s: аэропорт вылета %s совпадает с аэропортом прибытия %s. Аэропорты вылета и прибытия должны различаться.",
 			newFlight.FlightNumber,
 			newFlight.DepartureAirport,
@@ -96,7 +95,7 @@ func (s *FlightServiceImpl) Create(
 	}
 
 	if !newFlight.ArrivalTime.After(newFlight.DepartureTime) {
-		return model.Flight{}, fmt.Errorf(
+		return model.Flight{}, newContextError(ErrInvalidFlight,
 			"Невозможно создать рейс %s из %s в %s: время прибытия должно быть позже времени вылета. Вылет: %s. Прибытие: %s.",
 			newFlight.FlightNumber,
 			newFlight.DepartureAirport,
