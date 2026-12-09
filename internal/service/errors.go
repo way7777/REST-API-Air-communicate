@@ -8,6 +8,7 @@ import (
 )
 
 var (
+	ErrInvalidFlight       = errors.New("некорректные данные рейса")
 	ErrStorage             = errors.New("ошибка хранилища")
 	ErrFlightAlreadyExists = errors.New("такой рейс уже существует")
 	ErrFlightNotFound      = errors.New("рейс не найден")

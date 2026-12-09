@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"aviamess/internal/service"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,7 +11,7 @@ import (
 )
 
 // ErrorResponse представляет единый формат ответа об ошибке.
-type ErrorResponse struct {
+type ApiError struct {
 	Message string `json:"message"`
 }
 
@@ -30,7 +31,7 @@ func writeError(
 	w.WriteHeader(status)
 
 	if err := json.NewEncoder(w).Encode(
-		ErrorResponse{
+		ApiError{
 			Message: message,
 		},
 	); err != nil {
@@ -118,7 +119,57 @@ func invalidIDMessage(
 	)
 }
 
-func writeStorageError(w http.ResponseWriter, err error) {
-	log.Printf("Ошибка хранилища: %v", err)
-	writeError(w, http.StatusInternalServerError, "Не удалось выполнить операцию из-за внутренней ошибки сервера. Повторите запрос позже.")
+// ErrorResponse — совместимое имя модели ошибки.
+type ErrorResponse = ApiError
+
+// handleError централизует преобразование ошибок
+// сервисного слоя в HTTP-ответы.
+func handleError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, service.ErrStorage):
+		writeInternalError(w, err)
+
+	case errors.Is(err, service.ErrInvalidFlight),
+		errors.Is(err, service.ErrInvalidCrewRole):
+		writeError(w, http.StatusBadRequest, err.Error())
+
+	case errors.Is(err, service.ErrFlightNotFound),
+		errors.Is(err, service.ErrPilotNotFound),
+		errors.Is(err, service.ErrAssignmentNotFound):
+		writeError(w, http.StatusNotFound, err.Error())
+
+	case errors.Is(err, service.ErrFlightAlreadyExists),
+		errors.Is(err, service.ErrCrewConflict),
+		errors.Is(err, service.ErrFlightHasActiveAssignments),
+		errors.Is(err, service.ErrPilotHasActiveAssignments),
+		errors.Is(err, service.ErrFlightCannotBeCancelled):
+		writeError(w, http.StatusConflict, err.Error())
+
+	case errors.Is(err, service.ErrPilotNotQualified),
+		errors.Is(err, service.ErrInvalidFlightSchedule):
+		writeError(w, http.StatusUnprocessableEntity, err.Error())
+
+	default:
+		writeInternalError(w, err)
+	}
+}
+
+// writeInternalError не раскрывает технические
+// подробности клиенту.
+func writeInternalError(w http.ResponseWriter, err error) {
+	log.Printf("Внутренняя ошибка: %v", err)
+
+	writeError(
+		w,
+		http.StatusInternalServerError,
+		"Не удалось выполнить операцию из-за внутренней ошибки сервера. Повторите запрос позже.",
+	)
+}
+
+func writeBadRequest(w http.ResponseWriter, message string) {
+	writeError(w, http.StatusBadRequest, message)
+}
+
+func writeNotFound(w http.ResponseWriter, message string) {
+	writeError(w, http.StatusNotFound, message)
 }

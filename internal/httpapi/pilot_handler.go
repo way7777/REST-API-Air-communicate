@@ -4,7 +4,6 @@ import (
 	"aviamess/internal/mapper"
 	"aviamess/internal/service"
 	"encoding/json"
-	"errors"
 	"net/http"
 	"strconv"
 )
@@ -31,18 +30,18 @@ func (h *PilotHandler) GetPilotByID(
 	id, err := strconv.Atoi(r.PathValue("id"))
 
 	if err != nil || id <= 0 {
-		writeError(w, http.StatusBadRequest, invalidIDMessage("пилота", r.PathValue("id")))
+		writeBadRequest(w, invalidIDMessage("пилота", r.PathValue("id")))
 		return
 	}
 
 	selectedPilot, found, err := h.service.GetByID(id)
 	if err != nil {
-		writeStorageError(w, err)
+		handleError(w, err)
 		return
 	}
 
 	if !found {
-		writeError(w, http.StatusNotFound, "Пилот с идентификатором "+strconv.Itoa(id)+" не найден.")
+		writeNotFound(w, "Пилот с идентификатором "+strconv.Itoa(id)+" не найден.")
 		return
 	}
 
@@ -61,7 +60,7 @@ func (h *PilotHandler) DeletePilot(
 	id, err := strconv.Atoi(r.PathValue("id"))
 
 	if err != nil || id <= 0 {
-		writeError(w, http.StatusBadRequest, invalidIDMessage("пилота", r.PathValue("id")))
+		writeBadRequest(w, invalidIDMessage("пилота", r.PathValue("id")))
 		return
 	}
 
@@ -71,17 +70,7 @@ func (h *PilotHandler) DeletePilot(
 	)
 
 	if err != nil {
-		switch {
-		case errors.Is(err, service.ErrPilotNotFound):
-			writeError(w, http.StatusNotFound, err.Error())
-
-		case errors.Is(err, service.ErrPilotHasActiveAssignments):
-			writeError(w, http.StatusConflict, err.Error())
-
-		default:
-			writeError(w, http.StatusInternalServerError, "Не удалось выполнить операцию из-за внутренней ошибки сервера. Повторите запрос позже.")
-		}
-
+		handleError(w, err)
 		return
 	}
 

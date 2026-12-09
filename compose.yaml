@@ -1,0 +1,48 @@
+name: aviamess-lab5
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: aviamess
+      POSTGRES_USER: aviamess_app
+      POSTGRES_PASSWORD: aviamess_local
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - aviamess_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aviamess_app -d aviamess"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  liquibase:
+    image: liquibase:4.33.0
+    environment:
+      LIQUIBASE_COMMAND_URL: jdbc:postgresql://db:5432/aviamess
+      LIQUIBASE_COMMAND_USERNAME: aviamess_app
+      LIQUIBASE_COMMAND_PASSWORD: aviamess_local
+      LIQUIBASE_COMMAND_CHANGELOG_FILE: db.changelog-master.xml
+    volumes:
+      - ./db/changelog:/liquibase/changelog:ro
+    command: ["--search-path=/liquibase/changelog", "update"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  app:
+    build: .
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      DB_URL: postgres://aviamess_app:aviamess_local@db:5432/aviamess?sslmode=disable
+      SMTP_ENABLED: "false"
+    depends_on:
+      db:
+        condition: service_healthy
+      liquibase:
+        condition: service_completed_successfully
+
+volumes:
+  aviamess_data:
