@@ -47,8 +47,8 @@ func testDatabase(t *testing.T) *sql.DB {
 	if _, err := db.Exec("SET search_path TO " + schema); err != nil {
 		t.Fatal(err)
 	}
-	for _, file := range []string{"schema.sql", "normalize.sql", "seed.sql"} {
-		data, err := os.ReadFile(filepath.Join("..", "..", "db", file))
+	for _, file := range []string{"001-schema.sql", "002-seed.sql", "003-terminal.sql"} {
+		data, err := os.ReadFile(filepath.Join("..", "..", "db", "changelog", file))
 		if err != nil {
 			t.Fatal(err)
 		}
