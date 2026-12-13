@@ -8,10 +8,10 @@ import (
 )
 
 type FlightRepository struct {
-	db *sql.DB
+	db DBTX
 }
 
-func NewFlightRepository(db *sql.DB) *FlightRepository {
+func NewFlightRepository(db DBTX) *FlightRepository {
 	return &FlightRepository{db: db}
 }
 
@@ -149,17 +149,22 @@ func (r *FlightRepository) Delete(id int) error {
 func (r *FlightRepository) Cancel(
 	id int,
 ) (model.Flight, []model.CrewAssignment, error) {
-	tx, err := r.db.Begin()
-	if err != nil {
-		return model.Flight{}, nil, err
-	}
-	defer tx.Rollback()
+	var result model.Flight
+	var crew []model.CrewAssignment
+	err := atomicWrite(r.db, func(tx DBTX) error {
+		var err error
+		result, crew, err = closeFlight(tx, id, "cancelled")
+		return err
+	})
+	return result, crew, err
+}
 
+func closeFlight(tx DBTX, id int, status string) (model.Flight, []model.CrewAssignment, error) {
 	f, err := scanFlight(tx.QueryRow(
-		`UPDATE flights SET status = 'cancelled'
+		`UPDATE flights SET status = $2
 		WHERE id = $1 AND status = 'planned'
 		RETURNING `+flightColumns,
-		id,
+		id, status,
 	))
 	if err != nil {
 		return model.Flight{}, nil, err
@@ -167,10 +172,10 @@ func (r *FlightRepository) Cancel(
 
 	rows, err := tx.Query(
 		`UPDATE crew_assignments
-		SET status = 'cancelled'
+		SET status = $2
 		WHERE flight_id = $1 AND status = 'active'
 		RETURNING id, flight_id, pilot_id, role, status`,
-		id,
+		id, status,
 	)
 	if err != nil {
 		return model.Flight{}, nil, err
@@ -194,9 +199,28 @@ func (r *FlightRepository) Cancel(
 		return model.Flight{}, nil, err
 	}
 
-	if err := tx.Commit(); err != nil {
-		return model.Flight{}, nil, err
-	}
-
 	return f, assignments, nil
+}
+
+func (r *FlightRepository) Complete(id int) (model.Flight, []model.CrewAssignment, error) {
+	var result model.Flight
+	var crew []model.CrewAssignment
+	err := atomicWrite(r.db, func(tx DBTX) error {
+		var err error
+		result, crew, err = closeFlight(tx, id, "completed")
+		return err
+	})
+	return result, crew, err
+}
+
+func (r *FlightRepository) Update(f model.Flight) (model.Flight, error) {
+	_, dep := f.DepartureTime.Zone()
+	_, arr := f.ArrivalTime.Zone()
+	return scanFlight(r.db.QueryRow(`UPDATE flights SET
+ flight_number=$2,departure_airport=$3,arrival_airport=$4,
+ departure_time=$5,arrival_time=$6,departure_offset=$7,arrival_offset=$8,
+ aircraft_type=$9,is_international=$10
+ WHERE id=$1 AND status='planned' RETURNING `+flightColumns,
+		f.ID, f.FlightNumber, f.DepartureAirport, f.ArrivalAirport,
+		f.DepartureTime, f.ArrivalTime, dep, arr, f.AircraftType, f.IsInternational))
 }

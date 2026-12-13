@@ -2,6 +2,7 @@ package service
 
 import (
 	"aviamess/internal/model"
+	"strings"
 	"time"
 )
 
@@ -109,7 +110,7 @@ func validatePilotQualification(
 
 	for _, rating := range pilot.QualificationRatings {
 
-		if rating.AircraftType != flight.AircraftType {
+		if !strings.EqualFold(rating.AircraftType, flight.AircraftType) {
 			continue
 		}
 
@@ -119,7 +120,7 @@ func validatePilotQualification(
 			latestRatingDate = rating.ValidUntil
 		}
 
-		if isDocumentValid(
+		if (rating.ValidFrom.IsZero() || rating.ValidFrom.Format(time.DateOnly) <= flight.DepartureTime.Format(time.DateOnly)) && isDocumentValid(
 			rating.ValidUntil,
 			flight.DepartureTime,
 		) {
@@ -142,7 +143,7 @@ func validatePilotQualification(
 
 		return newContextError(
 			ErrPilotNotQualified,
-			"Квалификационный допуск пилота %s к самолёту %s недействителен на дату вылета рейса %s. Срок действия допуска: %s.",
+			"Квалификационный допуск пилота %s к самолёту %s недействителен на дату вылета рейса %s. Проверьте дату начала и срок действия допуска: %s.",
 			describePilot(pilot),
 			flight.AircraftType,
 			describeFlight(flight),

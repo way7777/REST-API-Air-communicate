@@ -14,4 +14,7 @@
                  relativeToChangelogFile="true"/>
     </changeSet>
 
+    <changeSet id="004" author="amirski">
+        <sqlFile path="004-qualification.sql" relativeToChangelogFile="true"/>
+    </changeSet>
 </databaseChangeLog>

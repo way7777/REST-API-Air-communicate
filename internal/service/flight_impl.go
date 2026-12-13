@@ -35,76 +35,10 @@ func (s *FlightServiceImpl) Create(
 		}
 	}()
 
-	newFlight.FlightNumber = strings.ToUpper(strings.TrimSpace(newFlight.FlightNumber))
-	newFlight.DepartureAirport = strings.ToUpper(strings.TrimSpace(newFlight.DepartureAirport))
-	newFlight.ArrivalAirport = strings.ToUpper(strings.TrimSpace(newFlight.ArrivalAirport))
-	newFlight.AircraftType = strings.TrimSpace(newFlight.AircraftType)
-
-	var missingFields []string
-
-	if newFlight.FlightNumber == "" {
-		missingFields = append(
-			missingFields, "номер рейса (flightNumber)",
-		)
+	newFlight, err = validatedFlight(newFlight)
+	if err != nil {
+		return model.Flight{}, err
 	}
-
-	if newFlight.DepartureAirport == "" {
-		missingFields = append(
-			missingFields, "аэропорт вылета (departureAirport)",
-		)
-	}
-
-	if newFlight.ArrivalAirport == "" {
-		missingFields = append(
-			missingFields, "аэропорт прибытия (arrivalAirport)",
-		)
-	}
-
-	if newFlight.AircraftType == "" {
-		missingFields = append(
-			missingFields, "тип самолёта (aircraftType)",
-		)
-	}
-
-	if newFlight.DepartureTime.IsZero() {
-		missingFields = append(
-			missingFields, "время вылета (departureTime)",
-		)
-	}
-
-	if newFlight.ArrivalTime.IsZero() {
-		missingFields = append(
-			missingFields, "время прибытия (arrivalTime)",
-		)
-	}
-
-	if len(missingFields) > 0 {
-		return model.Flight{}, newContextError(ErrInvalidFlight,
-			"Невозможно создать рейс: не все обязательные поля заполнены. Укажите: %s.",
-			strings.Join(missingFields, ", "),
-		)
-	}
-
-	if newFlight.DepartureAirport == newFlight.ArrivalAirport {
-		return model.Flight{}, newContextError(ErrInvalidFlight,
-			"Невозможно создать рейс %s: аэропорт вылета %s совпадает с аэропортом прибытия %s. Аэропорты вылета и прибытия должны различаться.",
-			newFlight.FlightNumber,
-			newFlight.DepartureAirport,
-			newFlight.ArrivalAirport,
-		)
-	}
-
-	if !newFlight.ArrivalTime.After(newFlight.DepartureTime) {
-		return model.Flight{}, newContextError(ErrInvalidFlight,
-			"Невозможно создать рейс %s из %s в %s: время прибытия должно быть позже времени вылета. Вылет: %s. Прибытие: %s.",
-			newFlight.FlightNumber,
-			newFlight.DepartureAirport,
-			newFlight.ArrivalAirport,
-			formatDateTime(newFlight.DepartureTime),
-			formatDateTime(newFlight.ArrivalTime),
-		)
-	}
-
 	f, found, err := s.repo.FindDuplicate(newFlight.FlightNumber, newFlight.DepartureTime)
 	if err != nil {
 		return model.Flight{}, storageError(err)
@@ -220,4 +154,83 @@ func (s *FlightServiceImpl) Cancel(
 	}
 	log.Printf("Рейс отменён: id=%d", id)
 	return cancelled, assignments, nil
+}
+
+func validatedFlight(newFlight model.Flight) (model.Flight, error) {
+	newFlight.FlightNumber = strings.ToUpper(strings.TrimSpace(newFlight.FlightNumber))
+	newFlight.DepartureAirport = strings.ToUpper(strings.TrimSpace(newFlight.DepartureAirport))
+	newFlight.ArrivalAirport = strings.ToUpper(strings.TrimSpace(newFlight.ArrivalAirport))
+	newFlight.AircraftType = strings.TrimSpace(newFlight.AircraftType)
+
+	for _, field := range []string{newFlight.FlightNumber, newFlight.DepartureAirport, newFlight.ArrivalAirport, newFlight.AircraftType} {
+		if strings.ContainsAny(field, "\x00\r\n") {
+			return model.Flight{}, newContextError(ErrInvalidFlight, "Недопустимый символ в данных рейса.")
+		}
+	}
+	var missingFields []string
+
+	if newFlight.FlightNumber == "" {
+		missingFields = append(
+			missingFields, "номер рейса (flightNumber)",
+		)
+	}
+
+	if newFlight.DepartureAirport == "" {
+		missingFields = append(
+			missingFields, "аэропорт вылета (departureAirport)",
+		)
+	}
+
+	if newFlight.ArrivalAirport == "" {
+		missingFields = append(
+			missingFields, "аэропорт прибытия (arrivalAirport)",
+		)
+	}
+
+	if newFlight.AircraftType == "" {
+		missingFields = append(
+			missingFields, "тип самолёта (aircraftType)",
+		)
+	}
+
+	if newFlight.DepartureTime.IsZero() {
+		missingFields = append(
+			missingFields, "время вылета (departureTime)",
+		)
+	}
+
+	if newFlight.ArrivalTime.IsZero() {
+		missingFields = append(
+			missingFields, "время прибытия (arrivalTime)",
+		)
+	}
+
+	if len(missingFields) > 0 {
+		return model.Flight{}, newContextError(ErrInvalidFlight,
+			"Невозможно сохранить рейс: не все обязательные поля заполнены. Укажите: %s.",
+			strings.Join(missingFields, ", "),
+		)
+	}
+
+	if newFlight.DepartureAirport == newFlight.ArrivalAirport {
+		return model.Flight{}, newContextError(ErrInvalidFlight,
+			"Невозможно сохранить рейс %s: аэропорт вылета %s совпадает с аэропортом прибытия %s. Аэропорты вылета и прибытия должны различаться.",
+			newFlight.FlightNumber,
+			newFlight.DepartureAirport,
+			newFlight.ArrivalAirport,
+		)
+	}
+
+	if !newFlight.ArrivalTime.After(newFlight.DepartureTime) {
+		return model.Flight{}, newContextError(ErrInvalidFlight,
+			"Невозможно сохранить рейс %s из %s в %s: время прибытия должно быть позже времени вылета. Вылет: %s. Прибытие: %s.",
+			newFlight.FlightNumber,
+			newFlight.DepartureAirport,
+			newFlight.ArrivalAirport,
+			formatDateTime(newFlight.DepartureTime),
+			formatDateTime(newFlight.ArrivalTime),
+		)
+	}
+
+	return newFlight, nil
 }

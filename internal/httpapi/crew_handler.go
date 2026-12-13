@@ -11,6 +11,7 @@ import (
 
 type CrewHandler struct {
 	service service.CrewService
+	pilots  service.PilotService
 }
 
 func NewCrewHandler(s service.CrewService) *CrewHandler {
@@ -29,12 +30,12 @@ func (h *CrewHandler) CreateAssignment(w http.ResponseWriter, r *http.Request) {
 
 	var request crew.CreateCrewAssignmentRequest
 
-	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+	if err := decode(r, &request); err != nil {
 		writeJSONDecodeError(w, err)
 		return
 	}
 
-	if request.PilotID <= 0 {
+	if request.PilotID <= 0 || request.PilotID > 2147483647 {
 		writeBadRequest(w, invalidIDMessage("пилота (pilotId)", strconv.Itoa(request.PilotID)))
 		return
 	}
@@ -116,7 +117,7 @@ func (h *CrewHandler) UpdateAssignmentRole(w http.ResponseWriter, r *http.Reques
 		Role string `json:"role"`
 	}
 
-	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+	if err := decode(r, &request); err != nil {
 		writeJSONDecodeError(w, err)
 		return
 	}
@@ -159,10 +160,20 @@ func (h *CrewHandler) GetFlightCrew(
 	)
 
 	for _, assignment := range assignments {
-		result = append(
-			result,
-			mapper.ToCrewAssignmentResponse(assignment),
-		)
+		row := mapper.ToCrewAssignmentResponse(assignment)
+		if h.pilots != nil {
+			p, found, err := h.pilots.GetByID(assignment.PilotID)
+			if err != nil {
+				handleError(w, err)
+				return
+			}
+			if !found {
+				writeInternalError(w, service.ErrPilotNotFound)
+				return
+			}
+			row.FullName = p.FullName
+		}
+		result = append(result, row)
 	}
 
 	ready, err := h.service.IsCrewReady(flightID)
@@ -195,12 +206,12 @@ func (h *CrewHandler) ReplacePilot(
 
 	var request crew.ReplacePilotRequest
 
-	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+	if err := decode(r, &request); err != nil {
 		writeJSONDecodeError(w, err)
 		return
 	}
 
-	if request.PilotID <= 0 {
+	if request.PilotID <= 0 || request.PilotID > 2147483647 {
 		writeBadRequest(w, invalidIDMessage("пилота (pilotId)", strconv.Itoa(request.PilotID)))
 		return
 	}

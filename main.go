@@ -8,7 +8,8 @@ import (
 	"log"
 	"net/http"
 	"os"
-	"sync"
+	"strconv"
+	"time"
 )
 
 //go:embed docs/openapi.yaml
@@ -32,10 +33,73 @@ const swaggerHTML = `
 
     <script>
         window.onload = function () {
+            // Проверяем введённые данные без сохранённых браузером учётных данных.
+            function verifyBasicAuth() {
+                let attempt = 0;
+                const wrapActions = {
+                    showDefinitions: (next, system) => definitions => {
+                        ++attempt;
+                        system.errActions.clearBy(e => e.get('authId') !== 'basicAuth');
+                        return next(definitions);
+                    },
+                    authorizeWithPersistOption: (next, system) => async data => {
+                        const current = ++attempt;
+                        const auth = data.basicAuth;
+                        const {username = '', password = ''} = auth?.value || {};
+                        const errors = system.errActions;
+                        errors.clearBy(e => e.get('authId') !== 'basicAuth');
+                        function reject(message) {
+                            if (current === attempt) {
+                                errors.newAuthErr({authId: 'basicAuth', source: 'auth', level: 'error', message});
+                            }
+                        }
+                        const encoder = new TextEncoder();
+                        const bytes = encoder.encode(password);
+                        if (!username || username.includes(':') || !bytes.length || bytes.length > 72) {
+                            return reject('Проверьте имя пользователя и пароль.');
+                        }
+                        // Swagger UI кодирует Basic через btoa. Передаём ему байты UTF-8.
+                        const value = {
+                            username: Array.from(encoder.encode(username), b => String.fromCharCode(b)).join(''),
+                            password: String.fromCharCode(...bytes)
+                        };
+                        try {
+                            const response = await fetch('/api/me', {
+                                credentials: 'omit', cache: 'no-store', redirect: 'error',
+                                headers: {Authorization: 'Basic ' + btoa(value.username + ':' + value.password)}
+                            });
+                            if (response.status === 401) return reject('Неверное имя пользователя или пароль.');
+                            if (!response.ok || (await response.json()).username !== username) {
+                                return reject('Сервер не подтвердил учётную запись.');
+                            }
+                        } catch {
+                            return reject('Не удалось проверить вход. Проверьте доступность API.');
+                        }
+                        if (current === attempt) return next({basicAuth: {...auth, value}});
+                    }
+                };
+                return {statePlugins: {auth: {wrapActions}}};
+            }
+
             SwaggerUIBundle({
+                plugins: [verifyBasicAuth],
                 url: "/openapi.yaml",
                 dom_id: "#swagger-ui",
-                deepLinking: true
+                deepLinking: true,
+                requestInterceptor: function(req) {
+                    const url = new URL(req.url, location.href);
+                    if (url.origin !== location.origin || !url.pathname.startsWith('/api/')) return req;
+                    // Cookie нужна только для выдачи CSRF-токена и записи после входа.
+                    const signedIn = req.headers.Authorization || req.headers.authorization;
+                    const read = ['GET','HEAD'].includes((req.method || 'GET').toUpperCase());
+                    if (!signedIn || (read && url.pathname !== '/api/csrf')) {
+                        req.credentials = 'omit';
+                    } else if (!read) {
+                        const token = document.cookie.split('; ').find(x => x.startsWith('XSRF-TOKEN='));
+                        if (token) req.headers['X-XSRF-TOKEN'] = token.substring(11);
+                    }
+                    return req;
+                }
             });
         };
     </script>
@@ -54,7 +118,16 @@ func main() {
 	}
 	defer db.Close()
 	log.Println("Подключение к PostgreSQL установлено")
-	flightService := service.NewFlightService(repository.NewFlightRepository(db))
+	pilotID, err := strconv.Atoi(os.Getenv("PILOT_ID"))
+	if err != nil || pilotID <= 0 {
+		log.Fatal("Укажите положительный PILOT_ID")
+	}
+	auth, err := httpapi.NewSecurity(os.Getenv("ADMIN_PASSWORD"), os.Getenv("PILOT_PASSWORD"), pilotID)
+	if err != nil {
+		log.Fatal(err)
+	}
+	os.Unsetenv("ADMIN_PASSWORD")
+	os.Unsetenv("PILOT_PASSWORD")
 	pilotService := service.NewPilotService(repository.NewPilotRepository(db))
 
 	var notifier service.CrewNotifier
@@ -77,70 +150,12 @@ func main() {
 		log.Println("Уведомления записываются в журнал")
 	}
 
-	crewService := service.NewCrewService(
-		flightService,
-		pilotService,
-		notifier,
-		repository.NewCrewRepository(db),
-	)
-
-	flightHandler := httpapi.NewFlightHandler(flightService, crewService)
-	crewHandler := httpapi.NewCrewHandler(crewService)
-	pilotHandler := httpapi.NewPilotHandler(pilotService, crewService)
-
-	http.HandleFunc("GET /api/flights", flightHandler.GetFlights)
-	http.HandleFunc("GET /api/flights/{id}", flightHandler.GetFlightByID)
-	http.HandleFunc("POST /api/flights", flightHandler.CreateFlight)
-	http.HandleFunc("DELETE /api/flights/{id}", flightHandler.DeleteFlight)
-
-	http.HandleFunc("POST /api/flights/{id}/crew", crewHandler.CreateAssignment)
-	http.HandleFunc("GET /api/pilots/{id}/flights", crewHandler.GetPilotFlights)
-	http.HandleFunc("DELETE /api/crew/{id}", crewHandler.DeleteAssignment)
-	http.HandleFunc("PATCH /api/crew/{id}", crewHandler.UpdateAssignmentRole)
-
-	http.HandleFunc("PATCH /api/flights/{id}/cancel", flightHandler.CancelFlight)
-	http.HandleFunc("GET /api/flights/{id}/crew", crewHandler.GetFlightCrew)
-
-	http.HandleFunc("PATCH /api/crew/{id}/pilot", crewHandler.ReplacePilot)
-
-	http.HandleFunc("GET /api/pilots/{id}", pilotHandler.GetPilotByID)
-	http.HandleFunc("DELETE /api/pilots/{id}", pilotHandler.DeletePilot)
-
-	http.HandleFunc("GET /openapi.yaml", func(
-		w http.ResponseWriter,
-		r *http.Request,
-	) {
-		w.Header().Set(
-			"Content-Type",
-			"application/yaml; charset=utf-8",
-		)
-
-		w.Write(openAPISpec)
-	})
-
-	http.HandleFunc("GET /swagger/", func(
-		w http.ResponseWriter,
-		r *http.Request,
-	) {
-		w.Header().Set(
-			"Content-Type",
-			"text/html; charset=utf-8",
-		)
-
-		w.Write([]byte(swaggerHTML))
-	})
-
-	log.Println("Сервер запущен на порту 8080")
-
-	// В одном экземпляре приложения исключаем пересечение проверок и записи.
-	var mu sync.Mutex
-	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		mu.Lock()
-		defer mu.Unlock()
-		http.DefaultServeMux.ServeHTTP(w, r)
-	})
-	err = http.ListenAndServe(":8080", handler)
-	if err != nil {
-		log.Fatal(err)
+	handler := httpapi.NewRouter(db, auth, notifier, openAPISpec, swaggerHTML)
+	addr := os.Getenv("HTTP_ADDR")
+	if addr == "" {
+		addr = "127.0.0.1:8080"
 	}
+	srv := &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, IdleTimeout: 60 * time.Second}
+	log.Printf("Авиасообщение: %s", addr)
+	log.Fatal(srv.ListenAndServe())
 }

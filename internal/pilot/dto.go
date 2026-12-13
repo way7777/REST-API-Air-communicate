@@ -2,6 +2,7 @@ package pilot
 
 type QualificationRatingResponse struct {
 	AircraftType string `json:"aircraftType"`
+	ValidFrom    string `json:"validFrom"`
 	ValidUntil   string `json:"validUntil"`
 }
 

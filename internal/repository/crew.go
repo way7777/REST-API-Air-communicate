@@ -7,10 +7,10 @@ import (
 )
 
 type CrewRepository struct {
-	db *sql.DB
+	db DBTX
 }
 
-func NewCrewRepository(db *sql.DB) *CrewRepository {
+func NewCrewRepository(db DBTX) *CrewRepository {
 	return &CrewRepository{db: db}
 }
 
@@ -110,7 +110,7 @@ func (r *CrewRepository) Delete(
 ) (model.CrewAssignment, error) {
 	return scanAssignment(r.db.QueryRow(
 		`DELETE FROM crew_assignments
-		WHERE id = $1
+		WHERE id = $1 AND status = 'active'
 		RETURNING `+assignmentColumns,
 		id,
 	))

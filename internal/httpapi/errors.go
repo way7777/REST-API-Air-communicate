@@ -129,7 +129,9 @@ func handleError(w http.ResponseWriter, err error) {
 	case errors.Is(err, service.ErrStorage):
 		writeInternalError(w, err)
 
-	case errors.Is(err, service.ErrInvalidFlight),
+	case errors.Is(err, service.ErrForbidden):
+		writeError(w, http.StatusForbidden, "Доступ запрещён")
+	case errors.Is(err, service.ErrInvalidInput), errors.Is(err, service.ErrInvalidFlight),
 		errors.Is(err, service.ErrInvalidCrewRole):
 		writeError(w, http.StatusBadRequest, err.Error())
 

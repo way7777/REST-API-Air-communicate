@@ -5,6 +5,7 @@ import "time"
 // QualificationRating — квалификационный допуск к типу самолёта.
 type QualificationRating struct {
 	AircraftType string
+	ValidFrom    time.Time
 	ValidUntil   time.Time
 }
 

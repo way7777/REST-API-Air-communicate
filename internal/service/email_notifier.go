@@ -14,6 +14,7 @@ import (
 type EmailCrewNotifier struct {
 	config       EmailConfig
 	pilotService PilotService
+	flightInfo   string
 }
 
 func NewEmailCrewNotifier(
@@ -70,6 +71,9 @@ func (n *EmailCrewNotifier) send(
 	}
 	address := net.JoinHostPort(n.config.Host, n.config.Port)
 
+	if n.flightInfo != "" {
+		body += "\n" + n.flightInfo
+	}
 	message := []byte(
 		"From: " + n.config.From + "\r\n" +
 			"To: " + recipient + "\r\n" +
@@ -165,6 +169,9 @@ func (n *EmailCrewNotifier) AssignmentCreated(a model.CrewAssignment) error {
 func (n *EmailCrewNotifier) AssignmentUpdated(
 	a model.CrewAssignment,
 ) error {
+	if a.Status == "completed" {
+		return n.send(a.PilotID, "Flight completed", fmt.Sprintf("Рейс %d завершён. Назначение %d закрыто.", a.FlightID, a.ID))
+	}
 	if a.Status == "cancelled" {
 		return n.send(
 			a.PilotID,
@@ -256,4 +263,25 @@ func (n *EmailCrewNotifier) recipient(
 	}
 
 	return address.Address, nil
+}
+
+// Snapshot фиксирует получателя и расписание, пока действует транзакция.
+// SMTP-соединение откроется только после её успешной фиксации.
+func (n EmailCrewNotifier) Snapshot(a model.CrewAssignment, ps PilotService, fs FlightService) (CrewNotifier, error) {
+	n.pilotService = ps
+	recipient, err := n.recipient(a.PilotID)
+	if err != nil {
+		return nil, err
+	}
+	f, found, err := fs.GetByID(a.FlightID)
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		return nil, ErrFlightNotFound
+	}
+	n.flightInfo = describeFlight(f)
+	n.config.To = recipient
+	n.pilotService = nil
+	return &n, nil
 }

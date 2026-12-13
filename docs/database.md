@@ -1,4 +1,4 @@
-# Проектирование базы данных — ЛР № 4
+# База данных — ЛР № 6
 
 ## ER-диаграмма
 
@@ -19,6 +19,7 @@ erDiagram
         integer arrival_offset
         text aircraft_type
         text status
+        text departure_terminal
         boolean is_international
     }
     pilots {
@@ -42,6 +43,7 @@ erDiagram
         integer id PK
         integer pilot_id FK
         text aircraft_type
+        date valid_from
         date valid_until
     }
     unavailability_periods {
@@ -73,6 +75,7 @@ erDiagram
 | arrival_offset | integer | — | нет | — | Смещение прибытия от UTC в секундах |
 | aircraft_type | text | — | нет | — | Непустой тип ВС, без крайних пробелов |
 | status | text | — | нет | planned | planned, cancelled, completed |
+| departure_terminal | text | — | да | NULL | Терминал вылета (003) |
 | is_international | boolean | — | нет | false | Признак международного рейса |
 
 Уникальна пара `(flight_number, departure_time)`. PostgreSQL сравнивает `timestamptz` по моменту времени, а не по тексту. Смещения сохраняются отдельно для восстановления исходного представления времени в API и проверки даты вылета при квалификационной проверке.
@@ -99,6 +102,7 @@ erDiagram
 | id | integer | PK | нет | IDENTITY | Идентификатор допуска |
 | pilot_id | integer | FK | нет | — | pilots.id |
 | aircraft_type | text | — | нет | — | Тип воздушного судна |
+| valid_from | date | — | да | NULL | Дата начала допуска. Для новых допусков обязательна в API |
 | valid_until | date | — | да | NULL | Срок действия допуска |
 
 Допускается несколько записей о допуске к одному типу ВС; сервис проверяет наличие хотя бы одного действующего допуска.
@@ -121,7 +125,7 @@ erDiagram
 | flight_id | integer | FK | нет | — | flights.id |
 | pilot_id | integer | FK | нет | — | pilots.id |
 | role | text | — | нет | — | captain или first_officer |
-| status | text | — | нет | active | active или cancelled |
+| status | text | — | нет | active | active, cancelled или completed |
 
 Уникальные индексы `uq_active_flight_pilot` и `uq_active_flight_role` действуют только для `status = 'active'`. Они запрещают повтор пилота и занятие одной роли на одном рейсе.
 
@@ -149,7 +153,7 @@ SQL-запросы чтения связанных данных находятс
 
 Выбран `database/sql` с драйвером pgx (аналог JDBC). Например, `FlightServiceImpl.Create` нормализует и проверяет рейс, вызывает `FlightRepository.FindDuplicate`, затем `FlightRepository.Create`. DAO формирует параметризованный `INSERT ... RETURNING`, `scanFlight` читает столбцы и преобразует их в `model.Flight`. Контроллер возвращает прежний DTO, HTTP 201 и Location с ID из PostgreSQL. Преимущество — явный SQL и контроль транзакции; ограничение — ручное сопоставление столбцов со структурами.
 
-## Миграции базы данных (ЛР № 5)
+## Миграции базы данных
 
 Управление схемой базы данных осуществляется с помощью Liquibase 4.33.0.
 
@@ -158,9 +162,7 @@ SQL-запросы чтения связанных данных находятс
 - 001-schema.sql — создание структуры базы данных;
 - 002-seed.sql — заполнение начальными данными;
 - 003-terminal.sql — добавление столбца departure_terminal.
-
-Столбец departure_terminal имеет тип TEXT и допускает NULL.
-Изменение не нарушает совместимость существующего REST API.
+- 004-qualification.sql — начало действия допуска, проверка периода, новое состояние completed у назначения и индекс активных назначений пилота.
 
 История выполненных миграций хранится в databasechangelog.
 Таблица databasechangeloglock используется для блокировки
@@ -168,3 +170,9 @@ SQL-запросы чтения связанных данных находятс
 
 При повторном запуске уже применённые миграции не выполняются.
 Данные сохраняются в именованном томе Docker.
+
+## Конкурентный доступ
+
+На запись сервис открывает транзакцию READ COMMITTED, выполняет SELECT pg_advisory_xact_lock(41006), затем читает данные, проверяет условия и записывает изменения. Блокировка действует до COMMIT или ROLLBACK. Так исключается принятие двух конфликтующих решений в параллельных запросах API. Цена такого решения — последовательное выполнение всех изменений. От прямой записи другим клиентом SQL эта договорённость не защищает.
+
+Чтения выполняются в транзакции REPEATABLE READ с одним снимком данных для проверки полномочий и ответа. Уведомления отправляются после COMMIT.

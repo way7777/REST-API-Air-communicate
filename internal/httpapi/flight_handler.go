@@ -68,14 +68,22 @@ func (h *FlightHandler) GetFlightByID(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *FlightHandler) CreateFlight(w http.ResponseWriter, r *http.Request) {
-	var request flight.CreateFlightRequest
+	var request struct {
+		flight.CreateFlightRequest
+		International *bool `json:"isInternational"`
+	}
 
-	if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+	if err := decode(r, &request); err != nil {
 		writeJSONDecodeError(w, err)
 		return
 	}
 
-	newFlight, err := mapper.ToFlightModel(request)
+	if request.International == nil {
+		writeBadRequest(w, "Укажите isInternational (true или false).")
+		return
+	}
+	request.IsInternational = *request.International
+	newFlight, err := mapper.ToFlightModel(request.CreateFlightRequest)
 	if err != nil {
 		writeBadRequest(w, err.Error())
 		return

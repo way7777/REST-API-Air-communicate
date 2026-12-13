@@ -26,7 +26,7 @@ func ToPilotResponse(p model.Pilot) pilot.Pilot {
 			ratings,
 			pilot.QualificationRatingResponse{
 				AircraftType: rating.AircraftType,
-				ValidUntil:   formatDocumentDate(rating.ValidUntil),
+				ValidFrom:    formatDocumentDate(rating.ValidFrom), ValidUntil: formatDocumentDate(rating.ValidUntil),
 			},
 		)
 	}

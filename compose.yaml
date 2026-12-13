@@ -1,4 +1,4 @@
-name: aviamess-lab5
+name: aviamess-lab6
 
 services:
   db:
@@ -6,7 +6,7 @@ services:
     environment:
       POSTGRES_DB: aviamess
       POSTGRES_USER: aviamess_app
-      POSTGRES_PASSWORD: aviamess_local
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
     ports:
       - "127.0.0.1:5433:5432"
     volumes:
@@ -22,7 +22,7 @@ services:
     environment:
       LIQUIBASE_COMMAND_URL: jdbc:postgresql://db:5432/aviamess
       LIQUIBASE_COMMAND_USERNAME: aviamess_app
-      LIQUIBASE_COMMAND_PASSWORD: aviamess_local
+      LIQUIBASE_COMMAND_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
       LIQUIBASE_COMMAND_CHANGELOG_FILE: db.changelog-master.xml
     volumes:
       - ./db/changelog:/liquibase/changelog:ro
@@ -36,13 +36,46 @@ services:
     ports:
       - "127.0.0.1:8080:8080"
     environment:
-      DB_URL: postgres://aviamess_app:aviamess_local@db:5432/aviamess?sslmode=disable
-      SMTP_ENABLED: "false"
+      DB_URL: postgres://aviamess_app:${DB_PASSWORD:?Set DB_PASSWORD}@db:5432/aviamess?sslmode=disable
+      HTTP_ADDR: ":8080"
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD}
+      PILOT_PASSWORD: ${PILOT_PASSWORD:?Set PILOT_PASSWORD}
+      PILOT_ID: "${PILOT_ID:-1}"
+      SMTP_ENABLED: "${SMTP_ENABLED:-false}"
+      SMTP_HOST: "${SMTP_HOST:-}"
+      SMTP_PORT: "${SMTP_PORT:-465}"
+      SMTP_USERNAME: "${SMTP_USERNAME:-}"
+      SMTP_PASSWORD: "${SMTP_PASSWORD:-}"
+      SMTP_FROM: "${SMTP_FROM:-}"
+      SMTP_TO: "${SMTP_TO:-}"
     depends_on:
       db:
         condition: service_healthy
       liquibase:
         condition: service_completed_successfully
 
+  tester:
+    profiles: ["test"]
+    build:
+      context: .
+      target: build
+    environment:
+      TEST_DB_URL: postgres://aviamess_app:${DB_PASSWORD:?Set DB_PASSWORD}@db:5432/aviamess_test?sslmode=disable
+    volumes:
+      - go_test_cache:/root/.cache/go-build
+
+  k6:
+    image: grafana/k6:2.4.0
+    profiles: ["load"]
+    volumes:
+      - ./load:/scripts:ro
+    environment:
+      BASE_URL: http://app:8080
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD}
+      EXPECTED_SHA256: "${EXPECTED_SHA256:-}"
+      K6_NO_USAGE_REPORT: "true"
+    command: ["run", "--quiet", "/scripts/report.js"]
+
 volumes:
   aviamess_data:
+  go_test_cache:

@@ -224,7 +224,8 @@ func TestCreateFlightHTTP(t *testing.T) {
         "arrivalAirport": "LED",
         "departureTime": "2026-12-15T10:00:00Z",
         "arrivalTime": "2026-12-15T12:00:00Z",
-        "aircraftType": "Airbus A320"
+        "aircraftType": "Airbus A320",
+        "isInternational": false
     }`)
 
 	request := httptest.NewRequest(
@@ -376,7 +377,8 @@ func TestCreateDuplicateFlightHTTP(t *testing.T) {
         "arrivalAirport": "KZN",
         "departureTime": "2026-11-15T07:00:00Z",
         "arrivalTime": "2026-11-15T08:30:00Z",
-        "aircraftType": "Airbus A320"
+        "aircraftType": "Airbus A320",
+        "isInternational": false
     }`)
 
 	request := httptest.NewRequest(

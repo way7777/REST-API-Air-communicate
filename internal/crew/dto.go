@@ -6,6 +6,7 @@ type CrewAssignment struct {
 	PilotID  int    `json:"pilotId"`
 	Role     string `json:"role"`
 	Status   string `json:"status"`
+	FullName string `json:"fullName,omitempty"`
 }
 
 type CreateCrewAssignmentRequest struct {
