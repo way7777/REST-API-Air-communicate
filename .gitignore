@@ -1,0 +1,27 @@
+
+# Скомпилированные файлы
+*.exe
+*.dll
+*.so
+*.dylib
+*.test
+/aviamess
+
+# Результаты тестирования
+*.out
+coverage/
+
+# Локальные настройки
+.env
+.env.*
+!.env.example
+
+# Файлы IDE
+.idea/
+.vscode/
+
+# Системные файлы
+.DS_Store
+
+# Локальные выгрузки и результаты k6
+/results/

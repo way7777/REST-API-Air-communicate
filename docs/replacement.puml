@@ -1,0 +1,44 @@
+@startuml
+title Сценарий 3. Замена пилота в составе экипажа
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam defaultFontName DejaVu Sans
+skinparam sequenceMessageAlign center
+skinparam sequence {
+  ArrowColor #245477
+  LifeLineBorderColor #607D93
+  ParticipantBackgroundColor #EAF3F8
+  ParticipantBorderColor #245477
+}
+hide footbox
+actor Администратор as Admin
+participant "REST-сервис" as App
+database PostgreSQL as DB
+participant "Почтовый сервер" as Mail
+Admin -> App: Открыть состав рейса и список пилотов
+App -> DB: Прочитать назначения и карточки
+DB --> App: Сведения о пилотах
+App --> Admin: Текущий состав и кандидаты
+Admin -> App: PATCH /api/crew/{id}/pilot\nИдентификатор нового пилота
+App -> App: Проверить вход, полномочия и CSRF
+alt Доступ запрещён
+  App --> Admin: 401 или 403
+else Доступ разрешён
+  App -> DB: Начать транзакцию и получить блокировку
+  App -> DB: Прочитать рейс, назначение и сведения о кандидате
+  DB --> App: Состояние на момент проверки
+  App -> App: Проверить статус, роль, документы,\nдопуски и расписание
+  alt Кандидат не подходит или есть конфликт
+    App -> DB: Откатить транзакцию
+    App --> Admin: Причина отказа. Состав сохранён
+  else Замена допустима
+    App -> DB: Заменить пилота, сохранив роль и ID назначения
+    App -> DB: Зафиксировать изменения
+    App -> Mail: Уведомить прежнего и нового пилотов
+    opt Ошибка отправки
+      App -> App: Записать ошибку в журнал
+    end
+    App --> Admin: 200. Обновлённое назначение
+  end
+end
+@enduml

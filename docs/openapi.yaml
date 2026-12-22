@@ -1,0 +1,1295 @@
+openapi: 3.0.3
+info:
+  title: Авиасообщение REST API
+  version: 6.0.0
+  description: Авиарейсы и лётные экипажи. Нажмите Authorize и введите данные admin или pilot. Перед записью
+    выполните GET /api/csrf в этом же окне. При смене пользователя повторите запрос токена.
+servers:
+- url: /
+  description: Текущий сервер
+tags:
+- name: Управление авиарейсами
+  description: Создание, получение, удаление и отмена авиарейсов
+- name: Управление экипажами
+  description: Формирование экипажей и управление назначениями пилотов
+- name: Управление пилотами
+  description: Квалификация, сведения и расписание пилотов
+- name: Доступ
+- name: Отчёты
+paths:
+  /api/flights:
+    get:
+      tags:
+      - Управление авиарейсами
+      summary: Получить список авиарейсов
+      operationId: getFlights
+      parameters:
+      - name: status
+        in: query
+        required: false
+        description: Фильтрация рейсов по статусу
+        schema:
+          type: string
+        example: planned
+      responses:
+        '200':
+          description: Список рейсов, возможно пустой
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Flight'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      description: Только ADMIN.
+    post:
+      tags:
+      - Управление авиарейсами
+      summary: Создать авиарейс
+      operationId: createFlight
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateFlightRequest'
+      responses:
+        '201':
+          description: Рейс создан
+          headers:
+            Location:
+              description: Адрес созданного авиарейса
+              schema:
+                type: string
+              example: /api/flights/4
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Flight'
+        '400':
+          description: Некорректный JSON или параметры рейса
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Рейс с таким номером и временем вылета уже существует
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      description: Только ADMIN.
+      parameters:
+      - $ref: '#/components/parameters/CSRF'
+  /api/flights/{id}:
+    parameters:
+    - $ref: '#/components/parameters/FlightId'
+    get:
+      tags:
+      - Управление авиарейсами
+      summary: Получить авиарейс по ID
+      operationId: getFlightById
+      responses:
+        '200':
+          description: Рейс найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Flight'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      description: ADMIN и PILOT. Пилот видит только рейсы с собственным активным назначением.
+    delete:
+      tags:
+      - Управление авиарейсами
+      summary: Удалить авиарейс
+      operationId: deleteFlight
+      description: 'Только ADMIN. Удаление запрещено, если у рейса есть активные
+
+        назначения членов экипажа (БП-10).'
+      responses:
+        '204':
+          description: Рейс удалён, тело ответа отсутствует
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: На рейс имеются активные назначения
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/CSRF'
+    patch:
+      tags:
+      - Управление авиарейсами
+      operationId: editFlight
+      summary: Изменить рейс или отдельным запросом завершить либо отменить его
+      responses:
+        '200':
+          description: Изменить рейс или отдельным запросом завершить либо отменить его
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Flight'
+        '400':
+          description: Ошибка формата или данных
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Объект не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Конфликт расписания или статуса
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Недостаточная квалификация
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FlightChanges'
+      description: Только ADMIN.
+      parameters:
+      - $ref: '#/components/parameters/CSRF'
+  /api/flights/{id}/cancel:
+    parameters:
+    - $ref: '#/components/parameters/FlightId'
+    patch:
+      tags:
+      - Управление авиарейсами
+      summary: Отменить авиарейс
+      operationId: cancelFlight
+      description: 'Только ADMIN. Отменяет запланированный рейс, прекращает
+
+        все активные назначения членов экипажа
+
+        и вызывает уведомления пилотов.
+
+
+        Повторная отмена запрещена.'
+      responses:
+        '200':
+          description: Рейс отменён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Flight'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Рейс не подлежит отмене
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/CSRF'
+  /api/flights/{id}/crew:
+    parameters:
+    - $ref: '#/components/parameters/FlightId'
+    get:
+      tags:
+      - Управление экипажами
+      summary: Получить состав и готовность экипажа
+      operationId: getFlightCrew
+      description: 'ADMIN и PILOT. Пилот видит только рейсы с собственным активным назначением. Возвращает
+        только активные назначения пилотов.
+
+
+        Экипаж считается готовым, если рейс запланирован
+
+        и назначены ровно один командир воздушного судна
+
+        и один второй пилот.'
+      responses:
+        '200':
+          description: Состав экипажа
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlightCrew'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags:
+      - Управление экипажами
+      summary: Назначить пилота на авиарейс
+      operationId: createCrewAssignment
+      description: 'Только ADMIN. Проверяются существование рейса и пилота,
+
+        статус planned, уникальность назначения и роли,
+
+        лицензия, квалификационные допуски и медицинское
+
+        заключение на дату вылета, периоды недоступности
+
+        и пересечения расписаний.
+
+
+        Для международных рейсов требуется
+
+        ICAO English Level 4 или выше и действующее
+
+        подтверждение языковой квалификации.
+
+
+        При успешном назначении вызывается уведомитель.
+
+        Сбой SMTP не отменяет назначение.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCrewAssignmentRequest'
+      responses:
+        '201':
+          description: Назначение создано
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CrewAssignment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Конфликт назначения или расписания
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Пилот не соответствует требованиям
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/CSRF'
+  /api/crew/{id}:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      description: Положительный идентификатор назначения
+      schema:
+        type: integer
+        minimum: 1
+    patch:
+      tags:
+      - Управление экипажами
+      summary: Изменить роль пилота
+      operationId: updateCrewAssignmentRole
+      description: 'Только ADMIN. Допускаются роли captain и first_officer.
+
+
+        Проверяются квалификация, сроки действия
+
+        документов, доступность пилота, статус рейса
+
+        и занятость новой роли.
+
+
+        При фактическом изменении вызывается уведомитель.
+
+        Сбой SMTP не отменяет изменение.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateCrewRoleRequest'
+      responses:
+        '200':
+          description: Назначение обновлено
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CrewAssignment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Конфликт изменения роли
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Недостаточная квалификация пилота
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/CSRF'
+    delete:
+      tags:
+      - Управление экипажами
+      summary: Удалить назначение пилота
+      operationId: deleteCrewAssignment
+      responses:
+        '204':
+          description: Назначение удалено, тело ответа отсутствует
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      description: Только ADMIN.
+      parameters:
+      - $ref: '#/components/parameters/CSRF'
+  /api/crew/{id}/pilot:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      description: Положительный идентификатор назначения
+      schema:
+        type: integer
+        minimum: 1
+    patch:
+      tags:
+      - Управление экипажами
+      summary: Заменить пилота в экипаже
+      operationId: replacePilot
+      description: 'Только ADMIN. Проверяются квалификация, сроки действия документов,
+
+        доступность и расписание нового пилота.
+
+
+        При отказе прежнее назначение сохраняется.
+
+
+        При успехе сохраняются ID назначения, рейс и роль.
+
+        Вызываются уведомления прежнего и нового пилотов.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReplacePilotRequest'
+      responses:
+        '200':
+          description: Пилот заменён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CrewAssignment'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Конфликт назначения или расписания
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Нарушение квалификационных требований или некорректное расписание
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/CSRF'
+  /api/pilots/{id}:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      description: Положительный идентификатор пилота
+      schema:
+        type: integer
+        minimum: 1
+    get:
+      tags:
+      - Управление пилотами
+      summary: Получить квалификационные сведения пилота
+      operationId: getPilotById
+      description: 'ADMIN и PILOT. Пилот видит только свои сведения. Возвращает лицензию, квалификационные
+        допуски,
+
+        сроки действия документов, языковую квалификацию
+
+        и периоды недоступности пилота.'
+      responses:
+        '200':
+          description: Сведения о пилоте
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pilot'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      tags:
+      - Управление пилотами
+      summary: Удалить пилота
+      operationId: deletePilot
+      description: 'Только ADMIN. Удаление разрешено только при отсутствии
+
+        активных назначений пилота.'
+      responses:
+        '204':
+          description: Пилот удалён, тело ответа отсутствует
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: У пилота имеются активные назначения
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - $ref: '#/components/parameters/CSRF'
+    patch:
+      tags:
+      - Управление пилотами
+      operationId: editPilot
+      summary: Изменить данные с проверкой назначений
+      responses:
+        '200':
+          description: Изменить данные с проверкой назначений
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pilot'
+        '400':
+          description: Ошибка формата или данных
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: Объект не найден
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Конфликт расписания или статуса
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Недостаточная квалификация
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PilotChanges'
+      description: Только ADMIN.
+      parameters:
+      - $ref: '#/components/parameters/CSRF'
+  /api/pilots/{id}/flights:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      description: Положительный идентификатор пилота
+      schema:
+        type: integer
+        minimum: 1
+    get:
+      tags:
+      - Управление пилотами
+      summary: Получить рейсы назначенного пилота
+      operationId: getPilotFlights
+      responses:
+        '200':
+          description: Рейсы с активными назначениями пилота, возможно пустой список
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/PilotFlight'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      description: ADMIN и PILOT. Пилот видит только свои сведения.
+  /api/me:
+    get:
+      tags:
+      - Доступ
+      operationId: getMe
+      summary: Проверить текущую учётную запись
+      responses:
+        '200':
+          description: Проверить текущую учётную запись
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      description: ADMIN и PILOT.
+  /api/csrf:
+    get:
+      tags:
+      - Доступ
+      operationId: getCSRF
+      summary: Получить токен и cookie для записи
+      responses:
+        '200':
+          description: Получить токен и cookie для записи
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CSRF'
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+              description: XSRF-TOKEN
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      description: ADMIN и PILOT.
+  /api/pilots:
+    get:
+      tags:
+      - Управление пилотами
+      operationId: getPilots
+      summary: Получить список пилотов
+      responses:
+        '200':
+          description: Получить список пилотов
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Pilot'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      description: Только ADMIN.
+    post:
+      tags:
+      - Управление пилотами
+      operationId: createPilot
+      summary: Добавить пилота
+      responses:
+        '201':
+          description: Добавить пилота
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pilot'
+          headers:
+            Location:
+              schema:
+                type: string
+        '400':
+          description: Ошибка формата или данных
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PilotInput'
+      description: Только ADMIN.
+      parameters:
+      - $ref: '#/components/parameters/CSRF'
+  /api/reports/flights:
+    get:
+      tags:
+      - Отчёты
+      operationId: reportFlights
+      summary: Скачать реестр рейсов по статусу
+      responses:
+        '200':
+          description: CSV в UTF-8 по возрастанию id. Пустой результат содержит строку заголовков.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+              example: attachment; filename="flights.csv"
+          content:
+            text/csv:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: Ошибка формата или данных
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      parameters:
+      - name: status
+        in: query
+        required: true
+        schema:
+          type: string
+          enum:
+          - planned
+          - cancelled
+          - completed
+      description: Только ADMIN.
+components:
+  parameters:
+    FlightId:
+      name: id
+      in: path
+      required: true
+      description: Положительный идентификатор авиарейса
+      schema:
+        type: integer
+        minimum: 1
+    CSRF:
+      name: X-XSRF-TOKEN
+      in: header
+      required: false
+      description: Обязателен вместе с cookie XSRF-TOKEN. Swagger UI подставляет значение автоматически после
+        GET /api/csrf.
+      schema:
+        type: string
+  schemas:
+    ErrorResponse:
+      type: object
+      required:
+      - message
+      properties:
+        message:
+          type: string
+          description: Подробная причина отказа
+          example: Авиарейс с идентификатором 999 не найден.
+    CreateFlightRequest:
+      type: object
+      required:
+      - flightNumber
+      - departureAirport
+      - arrivalAirport
+      - departureTime
+      - arrivalTime
+      - aircraftType
+      - isInternational
+      properties:
+        flightNumber:
+          type: string
+          example: SU-450
+        departureAirport:
+          type: string
+          example: SVO
+        arrivalAirport:
+          type: string
+          example: KZN
+        departureTime:
+          type: string
+          format: date-time
+          example: '2026-12-01T10:00:00+03:00'
+        arrivalTime:
+          type: string
+          format: date-time
+          example: '2026-12-01T11:30:00+03:00'
+        aircraftType:
+          type: string
+          example: Airbus A320
+        isInternational:
+          type: boolean
+          example: false
+    Flight:
+      allOf:
+      - $ref: '#/components/schemas/CreateFlightRequest'
+      - type: object
+        required:
+        - id
+        - status
+        - isInternational
+        properties:
+          id:
+            type: integer
+            example: 4
+          status:
+            type: string
+            description: Текущее состояние рейса
+            example: planned
+    CreateCrewAssignmentRequest:
+      type: object
+      required:
+      - pilotId
+      - role
+      properties:
+        pilotId:
+          type: integer
+          minimum: 1
+          example: 1
+        role:
+          type: string
+          enum:
+          - captain
+          - first_officer
+          example: captain
+    UpdateCrewRoleRequest:
+      type: object
+      required:
+      - role
+      properties:
+        role:
+          type: string
+          enum:
+          - captain
+          - first_officer
+          example: first_officer
+    ReplacePilotRequest:
+      type: object
+      required:
+      - pilotId
+      properties:
+        pilotId:
+          type: integer
+          minimum: 1
+          example: 4
+    CrewAssignment:
+      type: object
+      required:
+      - id
+      - flightId
+      - pilotId
+      - role
+      - status
+      properties:
+        id:
+          type: integer
+          example: 1
+        flightId:
+          type: integer
+          example: 2
+        pilotId:
+          type: integer
+          example: 1
+        role:
+          type: string
+          enum:
+          - captain
+          - first_officer
+          example: captain
+        status:
+          type: string
+          enum:
+          - active
+          - cancelled
+          example: active
+        fullName:
+          type: string
+          description: В составе экипажа возвращается ФИО без квалификационных и медицинских сведений.
+    FlightCrew:
+      type: object
+      required:
+      - flightId
+      - ready
+      - assignments
+      properties:
+        flightId:
+          type: integer
+          example: 1
+        ready:
+          type: boolean
+          example: true
+        assignments:
+          type: array
+          items:
+            $ref: '#/components/schemas/CrewAssignment'
+    PilotFlight:
+      type: object
+      required:
+      - flightId
+      - flightNumber
+      - departureAirport
+      - arrivalAirport
+      - departureTime
+      - arrivalTime
+      - aircraftType
+      - flightStatus
+      - crewRole
+      properties:
+        flightId:
+          type: integer
+          example: 2
+        flightNumber:
+          type: string
+          example: SU-205
+        departureAirport:
+          type: string
+          example: SVO
+        arrivalAirport:
+          type: string
+          example: AER
+        departureTime:
+          type: string
+          format: date-time
+          example: '2026-11-16T09:00:00+03:00'
+        arrivalTime:
+          type: string
+          format: date-time
+          example: '2026-11-16T11:30:00+03:00'
+        aircraftType:
+          type: string
+          example: Boeing 737
+        flightStatus:
+          type: string
+          example: planned
+        crewRole:
+          type: string
+          enum:
+          - captain
+          - first_officer
+          example: captain
+    QualificationRating:
+      type: object
+      required:
+      - aircraftType
+      - validUntil
+      properties:
+        aircraftType:
+          type: string
+          example: Airbus A320
+        validUntil:
+          type: string
+          description: Дата в формате YYYY-MM-DD; пустая строка при отсутствии даты
+          example: '2027-12-31'
+        validFrom:
+          type: string
+          description: ГГГГ-ММ-ДД. Пустая строка у ранее зарегистрированного допуска, если дата неизвестна.
+    UnavailabilityPeriod:
+      type: object
+      required:
+      - start
+      - end
+      - reason
+      properties:
+        start:
+          type: string
+          format: date-time
+          example: '2026-12-10T00:00:00Z'
+        end:
+          type: string
+          format: date-time
+          example: '2026-12-20T00:00:00Z'
+        reason:
+          type: string
+          example: Отпуск
+    Pilot:
+      type: object
+      required:
+      - id
+      - fullName
+      - licenseType
+      - licenseValidUntil
+      - aircraftRatings
+      - qualificationRatings
+      - medicalValidUntil
+      - englishLevel
+      - englishValidUntil
+      - unavailabilityPeriods
+      properties:
+        id:
+          type: integer
+          example: 1
+        fullName:
+          type: string
+          example: Иванов Иван Иванович
+        licenseType:
+          type: string
+          example: ATPL
+        licenseValidUntil:
+          type: string
+          description: Дата YYYY-MM-DD или пустая строка
+          example: '2027-12-31'
+        aircraftRatings:
+          type: array
+          items:
+            type: string
+          example:
+          - Airbus A320
+          - Boeing 737
+        qualificationRatings:
+          type: array
+          items:
+            $ref: '#/components/schemas/QualificationRating'
+        medicalValidUntil:
+          type: string
+          description: Дата YYYY-MM-DD или пустая строка
+          example: '2027-12-31'
+        englishLevel:
+          type: integer
+          example: 4
+        englishValidUntil:
+          type: string
+          description: Дата YYYY-MM-DD или пустая строка
+          example: '2027-12-31'
+        unavailabilityPeriods:
+          type: array
+          items:
+            $ref: '#/components/schemas/UnavailabilityPeriod'
+    Me:
+      type: object
+      properties:
+        username:
+          type: string
+        roles:
+          type: array
+          items:
+            type: string
+            enum:
+            - ADMIN
+            - PILOT
+        pilotId:
+          type: integer
+      required:
+      - username
+      - roles
+    CSRF:
+      type: object
+      properties:
+        headerName:
+          type: string
+        token:
+          type: string
+      required:
+      - headerName
+      - token
+    RatingInput:
+      type: object
+      properties:
+        aircraftType:
+          type: string
+          example: Airbus A320
+        validFrom:
+          type: string
+          format: date
+          example: '2026-01-01'
+        validUntil:
+          type: string
+          format: date
+          example: '2028-12-31'
+      required:
+      - aircraftType
+      - validFrom
+      - validUntil
+    PilotInput:
+      type: object
+      properties:
+        fullName:
+          type: string
+          example: Иванов Иван Иванович
+        licenseType:
+          type: string
+          example: ATPL
+          enum:
+          - ATPL
+          - CPL
+        licenseValidUntil:
+          type: string
+          format: date
+          example: '2028-12-31'
+        qualificationRatings:
+          type: array
+          items:
+            $ref: '#/components/schemas/RatingInput'
+        medicalValidUntil:
+          type: string
+          format: date
+          example: '2028-12-31'
+        englishLevel:
+          type: integer
+          example: 4
+          minimum: 0
+          maximum: 6
+        englishValidUntil:
+          type: string
+          description: Обязательно при уровне выше 0. Для сброса укажите уровень 0 и пустую строку.
+          example: '2027-12-31'
+        unavailabilityPeriods:
+          type: array
+          items:
+            $ref: '#/components/schemas/UnavailabilityPeriod'
+        email:
+          type: string
+          format: email
+          example: test@example.com
+      required:
+      - fullName
+      - email
+      - licenseType
+      - licenseValidUntil
+      - medicalValidUntil
+    PilotChanges:
+      type: object
+      properties:
+        fullName:
+          type: string
+          example: Иванов Иван Иванович
+        licenseType:
+          type: string
+          example: ATPL
+          enum:
+          - ATPL
+          - CPL
+        licenseValidUntil:
+          type: string
+          format: date
+          example: '2028-12-31'
+        qualificationRatings:
+          type: array
+          items:
+            $ref: '#/components/schemas/RatingInput'
+        medicalValidUntil:
+          type: string
+          format: date
+          example: '2028-12-31'
+        englishLevel:
+          type: integer
+          example: 4
+          minimum: 0
+          maximum: 6
+        englishValidUntil:
+          type: string
+          description: Обязательно при уровне выше 0. Для сброса укажите уровень 0 и пустую строку.
+          example: '2027-12-31'
+        unavailabilityPeriods:
+          type: array
+          items:
+            $ref: '#/components/schemas/UnavailabilityPeriod'
+        email:
+          type: string
+          format: email
+          example: test@example.com
+      minProperties: 1
+      description: Массивы заменяются целиком только при их передаче.
+    FlightChanges:
+      oneOf:
+      - type: object
+        properties:
+          flightNumber:
+            type: string
+            example: SU-450
+          departureAirport:
+            type: string
+            example: SVO
+          arrivalAirport:
+            type: string
+            example: KZN
+          departureTime:
+            type: string
+            format: date-time
+            example: '2026-12-01T10:00:00+03:00'
+          arrivalTime:
+            type: string
+            format: date-time
+            example: '2026-12-01T11:30:00+03:00'
+          aircraftType:
+            type: string
+            example: Airbus A320
+          isInternational:
+            type: boolean
+            example: false
+        minProperties: 1
+        additionalProperties: false
+      - type: object
+        properties:
+          status:
+            type: string
+            enum:
+            - cancelled
+            - completed
+        required:
+        - status
+        additionalProperties: false
+      example:
+        arrivalTime: '2026-12-25T13:00:00+03:00'
+  responses:
+    BadRequest:
+      description: Некорректный запрос или идентификатор
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: Запрошенный ресурс не найден
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    InternalError:
+      description: Внутренняя ошибка сервера
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unauthorized:
+      description: Нет или неверны учётные данные
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+      headers:
+        WWW-Authenticate:
+          schema:
+            type: string
+    Forbidden:
+      description: Недостаточно прав либо отсутствует действительный CSRF-токен
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+  securitySchemes:
+    basicAuth:
+      type: http
+      scheme: basic
+security:
+- basicAuth: []
